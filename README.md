@@ -20,8 +20,18 @@ cards). Each is a small Node.js 22+ CLI without npm dependencies, plus a `SKILL.
 | [ecovacs](ecovacs/SKILL.md) | Ecovacs DEEBOT robot vacuum: status, consumables, cleaning history, rooms; starts, pauses, stops and docks it |
 | [mova](mova/SKILL.md) | MOVA robot vacuum (MOVAhome app): status with the station's water tanks, consumables, cleaning history, rooms; starts, pauses, stops and docks it |
 
-Skills that work but less reliably, for example because each login needs you to solve a CAPTCHA, are on the
-[experimental](https://github.com/ghuron/skills/tree/experimental#experimental) branch.
+## Experimental
+
+This branch has everything on `main` plus the skills below. They work, but less reliably: the service fights automated
+clients, so you have to step in, for example to log in. A skill moves to `main` once it no longer needs that.
+
+| Skill | What it does |
+|---|---|
+| [amex-atwork](amex-atwork/SKILL.md) | American Express @ Work (US corporate cards), as Program Administrator: program balance and limit, cards, every card's posted and pending transactions. You log in yourself in a browser window, CAPTCHA included, and the session ends 5 minutes after its last use |
+
+Install from this branch with `npx skills add ghuron/skills#experimental --skill amex-atwork`, or in Claude Code with
+`/plugin marketplace add ghuron/skills#experimental`, then `/plugin install amex-atwork@ghuron-skills-experimental`.
+Not affiliated with or endorsed by American Express either.
 
 ## Install
 

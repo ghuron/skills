@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
-  "name": "ghuron-skills",
+  "name": "ghuron-skills-experimental",
   "description": "Agent skills for everyday services. Dutch: Magister (school), OVpay and HTM (public transport), Budget Thuis (energy), Dunea (water), Vodafone (mobile), ICS (credit cards), ABN AMRO (bank exports) and Albert Heijn (groceries). Home: Epson printer ink, and Ecovacs and MOVA robot vacuums. Work: Brex corporate card expenses.",
   "owner": {
     "name": "ghuron",
@@ -148,6 +148,17 @@
       "keywords": ["mova", "movahome", "dreame", "robot-vacuum", "stofzuiger", "vacuum", "mop", "smart-home"],
       "license": "MIT-0",
       "homepage": "https://github.com/ghuron/skills/tree/main/mova",
+      "repository": "https://github.com/ghuron/skills"
+    },
+    {
+      "name": "amex-atwork",
+      "source": "./",
+      "skills": ["./amex-atwork"],
+      "description": "Experimental. American Express @ Work (US corporate cards) for Program Administrators: program balance, limit and spending left, cards with balances, and every card's posted and pending transactions over any date range. You log in yourself, CAPTCHA included.",
+      "category": "finance",
+      "keywords": ["amex", "american-express", "at-work", "corporate-card", "credit-card", "transactions", "expenses", "reconciliation"],
+      "license": "MIT-0",
+      "homepage": "https://github.com/ghuron/skills/tree/experimental/amex-atwork",
       "repository": "https://github.com/ghuron/skills"
     }
   ]

@@ -30,6 +30,11 @@
     {
       "title": "Home",
       "skills": ["epson", "ecovacs", "mova"]
+    },
+    {
+      "title": "Experimental",
+      "description": "Work, but less reliably: you have to step in, for example to log in.",
+      "skills": ["amex-atwork"]
     }
   ]
 }
