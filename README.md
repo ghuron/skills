@@ -20,6 +20,9 @@ cards). Each is a small Node.js 22+ CLI without npm dependencies, plus a `SKILL.
 | [ecovacs](ecovacs/SKILL.md) | Ecovacs DEEBOT robot vacuum: status, consumables, cleaning history, rooms; starts, pauses, stops and docks it |
 | [mova](mova/SKILL.md) | MOVA robot vacuum (MOVAhome app): status with the station's water tanks, consumables, cleaning history, rooms; starts, pauses, stops and docks it |
 
+Skills that work but less reliably, for example because each login needs you to solve a CAPTCHA, are on the
+[experimental](https://github.com/ghuron/skills/tree/experimental#experimental) branch.
+
 ## Install
 
 ```bash
