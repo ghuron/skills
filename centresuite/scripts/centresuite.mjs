@@ -12,7 +12,7 @@
 
 import { fileURLToPath } from 'url';
 import { randomBytes } from 'crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, realpathSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 import { setTimeout as sleep } from 'timers/promises';
@@ -556,6 +556,7 @@ async function main(argv) {
   usage();
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Through a symlink (a linked skill folder), argv[1] is the link and import.meta.url the file it points to.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exit(1); });
 }

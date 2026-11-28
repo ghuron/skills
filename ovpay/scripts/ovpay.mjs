@@ -37,7 +37,7 @@
  *   login                              one-time login (email code) -> stores the offline token
  */
 import { fileURLToPath } from 'url';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from 'fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync, realpathSync } from 'fs';
 import { homedir } from 'os';
 import { join, dirname } from 'path';
 import { createInterface } from 'readline';
@@ -456,7 +456,8 @@ async function main(argv) {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Through a symlink (a linked skill folder), argv[1] is the link and import.meta.url the file it points to.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2))
     .then(out => { if (out !== undefined) console.log(JSON.stringify(out, null, 2)); })
     .catch(e => { console.error(e.message); process.exit(1); });

@@ -15,7 +15,7 @@
  */
 
 import { fileURLToPath } from 'url';
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync, realpathSync } from 'fs';
 import { join } from 'path';
 
 // The token may also sit in a .env in the skill folder; variables already set win.
@@ -311,6 +311,7 @@ async function main(argv) {
   print(await c[2](client()));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Through a symlink (a linked skill folder), argv[1] is the link and import.meta.url the file it points to.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exit(1); });
 }

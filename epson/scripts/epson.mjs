@@ -11,7 +11,7 @@
  */
 
 import { fileURLToPath } from 'url';
-import { existsSync } from 'fs';
+import { existsSync, realpathSync } from 'fs';
 import { once } from 'events';
 import { text } from 'stream/consumers';
 import https from 'https';
@@ -115,7 +115,8 @@ export async function inkLevels(host = HOST) {
 // CLI
 // ---------------------------------------------------------------------------
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Through a symlink (a linked skill folder), argv[1] is the link and import.meta.url the file it points to.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!HOST) {
     console.error('Set EPSON_HOST before running.');
     process.exit(1);
