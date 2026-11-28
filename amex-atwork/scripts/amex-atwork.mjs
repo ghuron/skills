@@ -11,7 +11,7 @@
 import { fileURLToPath } from 'url';
 import { spawn } from 'child_process';
 import { randomUUID } from 'crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync } from 'fs';
 import { homedir } from 'os';
 import { delimiter, join } from 'path';
 import { setTimeout as sleep } from 'timers/promises';
@@ -759,6 +759,7 @@ async function main(argv) {
   print(await c[2](await client()));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Through a symlink (a linked skill folder), argv[1] is the link and import.meta.url the file it points to.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exit(1); });
 }
