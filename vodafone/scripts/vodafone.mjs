@@ -7,7 +7,7 @@
  */
 
 import { fileURLToPath } from 'url';
-import { existsSync, writeFileSync } from 'fs';
+import { existsSync, writeFileSync, realpathSync } from 'fs';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import { setTimeout as sleep } from 'timers/promises';
 
@@ -722,6 +722,7 @@ async function main([cmd, ...args]) {
   console.log(JSON.stringify(await commands[cmd][1](await login()), null, 2));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Through a symlink (a linked skill folder), argv[1] is the link and import.meta.url the file it points to.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exit(1); });
 }

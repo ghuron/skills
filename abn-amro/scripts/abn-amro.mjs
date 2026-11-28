@@ -10,7 +10,7 @@
  * An export can hold several accounts; --account picks one.
  */
 
-import { readFileSync, appendFileSync, existsSync, writeFileSync } from 'fs';
+import { readFileSync, appendFileSync, existsSync, writeFileSync, realpathSync } from 'fs';
 import { fileURLToPath } from 'url';
 
 export const COLUMNS = ['Date', 'Value Date', 'Amount (EUR)', 'Balance After (EUR)', 'Type',
@@ -172,7 +172,8 @@ export function appendRows(file, rows) {
 // CLI
 // ---------------------------------------------------------------------------
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Through a symlink (a linked skill folder), argv[1] is the link and import.meta.url the file it points to.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const opt = name => {
     const i = args.indexOf(name);

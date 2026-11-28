@@ -7,7 +7,7 @@
  */
 
 import { fileURLToPath } from 'url';
-import { existsSync } from 'fs';
+import { existsSync, realpathSync } from 'fs';
 import { randomBytes } from 'crypto';
 
 // Credentials may also sit in a .env in the skill folder; variables already set win.
@@ -276,7 +276,8 @@ const commands = {
   },
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Through a symlink (a linked skill folder), argv[1] is the link and import.meta.url the file it points to.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [cmd, ...rest] = process.argv.slice(2);
   const fail = msg => { console.error(msg); process.exit(1); };
   if (!HOST || !USER || !PASS) fail('Set MAGISTER_HOST, MAGISTER_USER, MAGISTER_PASSWORD before running.');
