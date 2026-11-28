@@ -22,16 +22,18 @@ cards). Each is a small Node.js 22+ CLI without npm dependencies, plus a `SKILL.
 
 ## Experimental
 
-This branch has everything on `main` plus the skills below. They work, but less reliably: the service fights automated
-clients, so you have to step in, for example to log in. A skill moves to `main` once it no longer needs that.
+This branch has everything on `main` plus the skills below. They work, but less reliably: a script can't log in to the
+service, so you log in yourself in a browser window whenever the session ends. A skill moves to `main` once it no longer
+needs that.
 
 | Skill | What it does |
 |---|---|
 | [amex-atwork](amex-atwork/SKILL.md) | American Express @ Work (US corporate cards), as Program Administrator: program balance and limit, cards, every card's posted and pending transactions. You log in yourself in a browser window, CAPTCHA included, and the session ends 5 minutes after its last use |
+| [anthropic-billing](anthropic-billing/SKILL.md) | Anthropic billing (Claude Console and claude.ai): invoices with type and amount, invoice PDFs, credit balances and auto-reload, a Team plan's next invoice. You log in yourself in a browser window; a Console session lasts 7 days, a claude.ai one 28 |
 
 Install from this branch with `npx skills add ghuron/skills#experimental --skill amex-atwork`, or in Claude Code with
 `/plugin marketplace add ghuron/skills#experimental`, then `/plugin install amex-atwork@ghuron-skills-experimental`.
-Not affiliated with or endorsed by American Express either.
+Not affiliated with or endorsed by American Express or Anthropic either.
 
 ## Install
 

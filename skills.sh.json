@@ -34,7 +34,7 @@
     {
       "title": "Experimental",
       "description": "Work, but less reliably: you have to step in, for example to log in.",
-      "skills": ["amex-atwork"]
+      "skills": ["amex-atwork", "anthropic-billing"]
     }
   ]
 }

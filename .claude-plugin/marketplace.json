@@ -160,6 +160,17 @@
       "license": "MIT-0",
       "homepage": "https://github.com/ghuron/skills/tree/experimental/amex-atwork",
       "repository": "https://github.com/ghuron/skills"
+    },
+    {
+      "name": "anthropic-billing",
+      "source": "./",
+      "skills": ["./anthropic-billing"],
+      "description": "Experimental. Anthropic billing, as on the Claude Console and claude.ai Billing pages: invoices with number, type, status and amount (API credit purchases and auto-reload, Team and plan subscriptions with seats), invoice PDFs, credit balances with auto-reload, and a subscription's next invoice. You log in yourself in a browser window.",
+      "category": "finance",
+      "keywords": ["anthropic", "claude", "claude-console", "invoices", "billing", "api-credits", "bookkeeping", "reconciliation"],
+      "license": "MIT-0",
+      "homepage": "https://github.com/ghuron/skills/tree/experimental/anthropic-billing",
+      "repository": "https://github.com/ghuron/skills"
     }
   ]
 }
