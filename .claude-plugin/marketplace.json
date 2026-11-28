@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "ghuron-skills",
-  "description": "Agent skills for everyday services. Dutch: Magister (school), OVpay and HTM (public transport), Budget Thuis (energy), Dunea (water), Vodafone (mobile), ICS (credit cards), ABN AMRO (bank exports) and Albert Heijn (groceries). Home: Epson printer ink, and Ecovacs and MOVA robot vacuums. Work: Brex corporate card expenses.",
+  "description": "Agent skills for everyday services. Dutch: Magister (school), OVpay and HTM (public transport), Budget Thuis (energy), Dunea (water), Vodafone (mobile), ICS (credit cards), ABN AMRO (bank exports) and Albert Heijn (groceries). Home: Epson printer ink, and Ecovacs and MOVA robot vacuums. Work: Brex corporate card expenses and PNC corporate card transactions on CentreSuite.",
   "owner": {
     "name": "ghuron",
     "url": "https://github.com/ghuron"
@@ -115,6 +115,17 @@
       "keywords": ["brex", "corporate-card", "credit-card", "expenses", "receipts", "bookkeeping", "reconciliation"],
       "license": "MIT-0",
       "homepage": "https://github.com/ghuron/skills/tree/main/brex",
+      "repository": "https://github.com/ghuron/skills"
+    },
+    {
+      "name": "centresuite",
+      "source": "./",
+      "skills": ["./centresuite"],
+      "description": "CentreSuite commercial cards (centresuite.com, PNC's corporate card portal) for users who manage accounts: each account's balance, limit, what's left to spend and last statement, and every account's transactions with cardholder, merchant, MCC and amounts, each listed once, by statement cycle or date window. CentreSuite emails a passcode at login.",
+      "category": "finance",
+      "keywords": ["centresuite", "pnc", "corporate-card", "commercial-card", "credit-card", "transactions", "expenses", "reconciliation"],
+      "license": "MIT-0",
+      "homepage": "https://github.com/ghuron/skills/tree/main/centresuite",
       "repository": "https://github.com/ghuron/skills"
     },
     {
