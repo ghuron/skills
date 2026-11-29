@@ -30,6 +30,15 @@ Maand. It never pays: the user finishes checkout in a browser at the `checkoutUr
 line starts today. Re-running for the same pass and product updates that line instead of adding
 another; lines for other passes are left alone.
 
+HTM 20% Korting and Regio Vrij also come as a recurring (Doorlopend) subscription at the same
+monthly price: the first month is paid at checkout, then HTM collects it by direct debit about 5
+days before each month until it is cancelled in Mijn HTM, at the earliest after the first month.
+`164` = HTM 20% Korting Doorlopend. A Regio Vrij area's Doorlopend ids aren't the `productId`s
+`regio-advies` prints (those are the one-month ones): for DH70 they are `139` (Adult/Senior) and
+`140` (Child/Teenager). `reorder` fills in what a Doorlopend order also needs (the account holder's
+name, date of birth and billing address) from the HTM account. To switch, order it to start the
+day the current month product ends; the month product just runs out.
+
 Age-based products (e.g. a Regio Vrij region's Child/Teenager price) need the pass owner's
 birthdate on every order: set `HTM_BIRTHDATE_<tokenId>=YYYY-MM-DD`, or `reorder` fails and names
 the variable.
