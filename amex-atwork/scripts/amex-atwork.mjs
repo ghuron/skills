@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { homedir } from 'os';
 import { delimiter, join } from 'path';
 import { setTimeout as sleep } from 'timers/promises';
+import { parseArgs } from 'util';
 
 // Credentials may also sit in a .env in the skill folder; variables already set win.
 const ENV_FILE = new URL('../.env', import.meta.url);
@@ -453,12 +454,11 @@ export async function client(session = process.env.AMEX_ATWORK_SESSION, { save =
     let json = null;
     try { json = JSON.parse(text); } catch {}
     if (r.status === 401 || (r.status === 403 && /token/i.test(text))) throw new Error(EXPIRED);
-    if (!r.ok) throw new Error(`${name} -> HTTP ${r.status}${errorText(json) ? `: ${errorText(json)}` : ''}`);
+    if (!r.ok) throw Object.assign(new Error(`${name} -> HTTP ${r.status}${errorText(json) ? `: ${errorText(json)}` : ''}`), { status: r.status });
     return json;
   }
   const s = await call('UpdateUserSession.v1', {}).catch(e => {
-    if (/HTTP (400|403)/.test(e.message)) throw new Error(EXPIRED);
-    throw e;
+    throw e.status === 400 || e.status === 403 ? new Error(EXPIRED) : e;
   });
   if (s?.tokenStatus !== 'VALID') throw new Error(EXPIRED);
   if (save && token !== session) saveSession(token);
@@ -726,18 +726,12 @@ const USAGE = `Usage: node scripts/amex-atwork.mjs <command> [args]
 
 async function main(argv) {
   const usage = () => { console.error(USAGE); process.exit(1); };
-  const flags = { all: false, pending: false, cards: [] };
-  const args = [];
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--card') {
-      const v = argv[++i];
-      if (!v || v.startsWith('--')) usage();
-      flags.cards.push(...v.split(',').filter(Boolean));
-    } else if (a === '--all' || a === '--pending') flags[a.slice(2)] = true;
-    else if (a.startsWith('--')) usage();
-    else args.push(a);
-  }
+  let values, args;
+  try {
+    ({ values, positionals: args } = parseArgs({ args: argv, allowPositionals: true, options: {
+      card: { type: 'string', multiple: true }, all: { type: 'boolean' }, pending: { type: 'boolean' } } }));
+  } catch { usage(); }
+  const flags = { all: !!values.all, pending: !!values.pending, cards: (values.card ?? []).flatMap(v => v.split(',')).filter(Boolean) };
   const [cmd, ...rest] = args;
   const print = o => console.log(JSON.stringify(o, null, 2));
 

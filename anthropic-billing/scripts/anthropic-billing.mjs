@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { homedir } from 'os';
 import { delimiter, join, resolve } from 'path';
 import { setTimeout as sleep } from 'timers/promises';
+import { parseArgs } from 'util';
 
 // Credentials may also sit in a .env in the skill folder; variables already set win.
 const ENV_FILE = new URL('../.env', import.meta.url);
@@ -279,9 +280,8 @@ async function api(site, session, path) {
     throw new SessionError(`The ${SITES[site].name} session has expired: ${loginHint(site)}.`);
   }
   if (!r.ok) {
-    const e = new Error(`${path.split('?')[0]} -> HTTP ${r.status}${json?.error?.message ? `: ${json.error.message}` : ''}`);
-    e.status = r.status;
-    throw e;
+    const reason = `HTTP ${r.status}${json?.error?.message ? `: ${json.error.message}` : ''}`;
+    throw Object.assign(new Error(`${path.split('?')[0]} -> ${reason}`), { status: r.status, reason });
   }
   if (json === null) throw new Error(`${path.split('?')[0]} -> not JSON (${(r.headers.get('content-type') || '?').split(';')[0]})`);
   return json;
@@ -300,8 +300,8 @@ const money = minor => (minor == null ? null : Math.round(minor) / 100);
 /** The organizations of every session's account, each once: {id, name, kind, role}. */
 async function memberships(s) {
   const out = new Map();
-  for (const [site, session] of Object.entries(s)) {
-    const account = await api(site, session, '/api/account');
+  const accounts = await Promise.all(Object.entries(s).map(([site, session]) => api(site, session, '/api/account')));
+  for (const account of accounts) {
     for (const m of account.memberships ?? []) {
       const o = m.organization ?? {};
       if (!out.has(o.uuid)) out.set(o.uuid, { id: o.uuid, name: o.name ?? null, kind: KIND(o.capabilities), role: m.role ?? null });
@@ -310,13 +310,18 @@ async function memberships(s) {
   return [...out.values()];
 }
 
+/** Why a role without billing access was refused a read; rethrows any other error. */
+function refusal(e) {
+  if (e.status !== 403 && e.status !== 404) throw e;
+  return e.reason;
+}
+
 /** A read that a role without billing access may be refused: null then, and the reason in `notes`. */
 async function maybe(read, notes, what) {
   try {
     return await read();
   } catch (e) {
-    if (e instanceof SessionError || !(e.status === 403 || e.status === 404)) throw e;
-    notes.push(`${what}: ${e.message.replace(/^.* -> /, '')}`);
+    notes.push(`${what}: ${refusal(e)}`);
     return null;
   }
 }
@@ -331,14 +336,12 @@ const credits = c => c && {
 
 /** The organizations, with their credit balance, and for a claude.ai one its subscription and next invoice. */
 export async function orgs(s) {
-  const list = [];
-  for (const o of await memberships(s)) {
+  const list = await Promise.all((await memberships(s)).map(async o => {
     const session = s[o.kind];
     const row = { ...o, readable: !!session };
     if (!session) {
       row.note = o.kind ? `log in to ${SITES[o.kind].name} to read it: ${loginHint(o.kind)}` : 'neither a Console nor a claude.ai organization';
-      list.push(row);
-      continue;
+      return row;
     }
     const notes = [];
     row.credits = credits(await maybe(() => api(o.kind, session, `/api/organizations/${o.id}/prepaid/credits`), notes, 'credits'));
@@ -357,8 +360,8 @@ export async function orgs(s) {
       } : null;
     }
     if (notes.length) row.notes = notes;
-    list.push(row);
-  }
+    return row;
+  }));
   return { orgs: list };
 }
 
@@ -435,20 +438,17 @@ export async function invoices(s, { from, to, org } = {}) {
   const keep = orgFilter(org);
   const all = (await memberships(s)).filter(keep);
   if (org && !all.length) throw new Error(`No organization matches ${org}`);
-  const rows = [], skipped = [];
-  for (const o of all) {
+  const results = await Promise.all(all.map(async o => {
+    const skip = reason => ({ skipped: { org: o.name, orgId: o.id, reason } });
     const session = s[o.kind];
-    if (!session) {
-      skipped.push({ org: o.name, orgId: o.id, reason: o.kind ? `no ${SITES[o.kind].name} session: ${loginHint(o.kind)}` : 'neither a Console nor a claude.ai organization' });
-      continue;
-    }
+    if (!session) return skip(o.kind ? `no ${SITES[o.kind].name} session: ${loginHint(o.kind)}` : 'neither a Console nor a claude.ai organization');
     try {
-      rows.push(...await orgInvoices(o, session, from));
+      return { rows: await orgInvoices(o, session, from) };
     } catch (e) {
-      if (e instanceof SessionError || !(e.status === 403 || e.status === 404)) throw e;
-      skipped.push({ org: o.name, orgId: o.id, reason: `${e.message.replace(/^.* -> /, '')} (role: ${o.role})` });
+      return skip(`${refusal(e)} (role: ${o.role})`);
     }
-  }
+  }));
+  const rows = results.flatMap(r => r.rows ?? []), skipped = results.flatMap(r => r.skipped ?? []);
   const list = rows.filter(r => (!from || (r.date && r.date >= from)) && (!to || (r.date && r.date <= to)))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   // Per currency: what was paid. Free credits and unpaid invoices aren't in it.
@@ -492,16 +492,10 @@ const USAGE = `Usage: node scripts/anthropic-billing.mjs <command> [args]
 
 async function main(argv) {
   const usage = () => { console.error(USAGE); process.exit(1); };
-  let org = null;
-  const args = [];
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--org') {
-      org = argv[++i];
-      if (!org || org.startsWith('--')) usage();
-    } else if (a.startsWith('--')) usage();
-    else args.push(a);
-  }
+  let org, args;
+  try {
+    ({ values: { org }, positionals: args } = parseArgs({ args: argv, allowPositionals: true, options: { org: { type: 'string' } } }));
+  } catch { usage(); }
   const [cmd, ...rest] = args;
   const print = o => console.log(JSON.stringify(o, null, 2));
   if (org && cmd !== 'invoices') usage();
