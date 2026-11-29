@@ -85,9 +85,15 @@ export async function acquireToken(host, user, pass) {
   return token;
 }
 
+/** Throws unless the credentials are set and the host is Magister's, so the token goes nowhere else. */
+function checkConfig() {
+  if (!HOST || !USER || !PASS) throw new Error('Set MAGISTER_HOST, MAGISTER_USER, MAGISTER_PASSWORD before running.');
+  if (!HOST.endsWith('.magister.net') && HOST !== 'magister.net') throw new Error('MAGISTER_HOST must be a *.magister.net domain.');
+}
+
 // One login per process
 let token;
-const getToken = () => token ??= acquireToken(HOST, USER, PASS);
+const getToken = () => token ??= (checkConfig(), acquireToken(HOST, USER, PASS));
 
 export async function apiGet(path) {
   const url = `https://${HOST}${path}`;
@@ -156,7 +162,13 @@ const htmlToText = html => html
 const INFO_TYPES = { 1: 'homework', 2: 'test', 3: 'exam', 4: 'quiz', 5: 'oral', 6: 'info', 7: 'note' };
 
 // Afspraak.Status of a cancelled lesson: cancelled by hand, or by the timetable
-export const CANCELLED = new Set([4, 5]);
+const CANCELLED = new Set([4, 5]);
+
+/** A person's appointments (raw afspraken) from `from` to `to`, without the cancelled ones. */
+export async function appointments(id, from, to) {
+  const raw = await apiGet(`/api/personen/${id}/afspraken?van=${from}&tot=${to}`);
+  return raw.Items.filter(i => !CANCELLED.has(i.Status));
+}
 
 const USAGE = 'Commands: students | schedule <id> <from> <to> | grades <id> [top] | infractions <id> <from> <to> | messages [top] | message <id> | report-sick <id> <date> [note]';
 
@@ -182,9 +194,7 @@ const commands = {
     }));
   },
   async schedule(id, from, to) {
-    const raw = await apiGet(`/api/personen/${id}/afspraken?van=${from}&tot=${to}`);
-    return raw.Items
-      .filter(i => !CANCELLED.has(i.Status))
+    return (await appointments(id, from, to))
       .map(i => ({
         start:   toLocal(i.Start),
         end:     toLocal(i.Einde),
@@ -280,8 +290,7 @@ const commands = {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [cmd, ...rest] = process.argv.slice(2);
   const fail = msg => { console.error(msg); process.exit(1); };
-  if (!HOST || !USER || !PASS) fail('Set MAGISTER_HOST, MAGISTER_USER, MAGISTER_PASSWORD before running.');
-  if (!HOST.endsWith('.magister.net') && HOST !== 'magister.net') fail('MAGISTER_HOST must be a *.magister.net domain.');
+  try { checkConfig(); } catch (e) { fail(e.message); }
   if (!Object.hasOwn(commands, cmd)) fail(USAGE);
   commands[cmd](...rest).then(out => console.log(JSON.stringify(out)), e => fail(e.message));
 }

@@ -13,7 +13,7 @@
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'fs';
 import { homedir } from 'os';
 import { dirname, join } from 'path';
-import { apiGet, CANCELLED } from '../../magister/scripts/magister.mjs';
+import { apiGet, appointments } from '../../magister/scripts/magister.mjs';
 
 const STATE = process.env.MAGISTER_DIGEST_STATE || join(homedir(), '.local', 'state', 'magister-digest.json');
 const TZ    = 'Europe/Amsterdam';
@@ -65,8 +65,8 @@ function writeState(state) {
 
 /** Tomorrow's lesson hours, sportswear and other appointments, as message lines. */
 async function tomorrowLines(id, day) {
-  const items = (await apiGet(`/api/personen/${id}/afspraken?van=${day}&tot=${addDays(day, 1)}`)).Items
-    .filter(i => date(i.Start) === day && !CANCELLED.has(i.Status))
+  const items = (await appointments(id, day, addDays(day, 1)))
+    .filter(i => date(i.Start) === day)
     .sort((a, b) => a.Start.localeCompare(b.Start));
   const lessons = items.filter(i => i.Type === LESSON && !i.DuurtHeleDag);
   const first   = lessons[0];

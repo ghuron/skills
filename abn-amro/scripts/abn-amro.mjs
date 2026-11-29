@@ -12,6 +12,7 @@
 
 import { readFileSync, appendFileSync, existsSync, writeFileSync, realpathSync } from 'fs';
 import { fileURLToPath } from 'url';
+import { parseArgs } from 'util';
 
 export const COLUMNS = ['Date', 'Value Date', 'Amount (EUR)', 'Balance After (EUR)', 'Type',
   'Counterparty', 'Counterparty IBAN', 'Description', 'Raw Description'];
@@ -174,14 +175,11 @@ export function appendRows(file, rows) {
 
 // Through a symlink (a linked skill folder), argv[1] is the link and import.meta.url the file it points to.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2);
-  const opt = name => {
-    const i = args.indexOf(name);
-    return i < 0 ? undefined : args.splice(i, 2)[1];
-  };
-  const account = opt('--account');
-  const target = opt('--append');
-  const [file] = args;
+  let account, target, file;
+  try {
+    ({ values: { account, append: target }, positionals: [file] } = parseArgs({ allowPositionals: true, options: {
+      account: { type: 'string' }, append: { type: 'string' } } }));
+  } catch {}
   if (!file) {
     console.error('Usage: node scripts/abn-amro.mjs <export.TAB> [--account <number>] [--append <file.csv>]');
     process.exit(1);

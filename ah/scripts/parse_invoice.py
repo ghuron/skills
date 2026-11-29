@@ -11,7 +11,7 @@ pypdf's layout mode keeps the invoice's columns aligned, and the parser relies o
 payments listed on an invoice can differ from its total: top-ups for items added later, and refunds
 for missing items and returned crates, are paid separately.
 """
-import csv, glob, os, re, sys
+import argparse, csv, glob, os, re, sys
 from decimal import Decimal
 import pypdf
 
@@ -99,18 +99,14 @@ def parse(path, pages):
 
 
 def main():
-    args = sys.argv[1:]
-    force = '--force' in args
-    args = [a for a in args if a != '--force']
-    out_dir = None
-    if '--out' in args:
-        i = args.index('--out')
-        out_dir = args[i + 1]
-        del args[i:i + 2]
-    if not args:
-        sys.exit(__doc__)
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--force', action='store_true')
+    p.add_argument("--out", dest="out_dir", metavar="DIR")
+    p.add_argument('paths', nargs='+', metavar='PDF_OR_DIR')
+    args = p.parse_args()
+    force, out_dir = args.force, args.out_dir
     pdfs = []
-    for a in args:
+    for a in args.paths:
         pdfs += sorted(glob.glob(os.path.join(a, '*.pdf'))) if os.path.isdir(a) else [a]
     seen = {}
     for path in pdfs:

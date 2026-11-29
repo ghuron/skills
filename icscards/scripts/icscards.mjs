@@ -195,11 +195,13 @@ export function client(session = process.env.ICSCARDS_SESSION) {
 // sourceAmount/sourceCurrency is the original amount abroad.
 // ---------------------------------------------------------------------------
 
-/** The account asked for, or the default one. An unknown accountNumber gets an HTTP 500, so check first. */
-async function accountNumber(get, wanted) {
+/**
+ * The account asked for, or the default one. An unknown accountNumber gets an HTTP 500, so check
+ * first, against `accounts` (allaccountsv3) when the caller has it on the way.
+ */
+async function accountNumber(get, wanted, accounts) {
   if (!wanted) return String((await get('frontendservices/determineaccount')).accountNumber);
-  const accounts = await get('frontendservices/allaccountsv3');
-  if (!accounts.some(a => String(a.accountNumber) === wanted)) {
+  if (!(await (accounts ?? get('frontendservices/allaccountsv3'))).some(a => String(a.accountNumber) === wanted)) {
     throw new Error(`No account ${wanted} (run \`account\` for the account numbers)`);
   }
   return wanted;
@@ -235,11 +237,9 @@ const sum = rows => Math.round(rows.reduce((s, t) => s + t.amount, 0) * 100) / 1
 // ---------------------------------------------------------------------------
 
 export async function account(get, wanted) {
-  const number = await accountNumber(get, wanted);
-  const [accounts, a] = await Promise.all([
-    get('frontendservices/allaccountsv3'),
-    get('frontendservices/accountv5', { accountNumber: number }),
-  ]);
+  const all = get('frontendservices/allaccountsv3');
+  const [accounts, number] = await Promise.all([all, accountNumber(get, wanted, all)]);
+  const a = await get('frontendservices/accountv5', { accountNumber: number });
   const listed = accounts.find(x => String(x.accountNumber) === number) ?? {};
   return {
     accountNumber: number,

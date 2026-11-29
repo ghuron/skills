@@ -225,6 +225,12 @@ async function robot(s) {
   return found[0];
 }
 
+/** A catch handler for a command some models don't answer: `fallback` then, other errors rethrown. */
+const unanswered = fallback => e => {
+  if (!e.noAnswer) throw e;
+  return fallback;
+};
+
 /** Send `cmdName` (with `data` as body.data) to the robot; returns the answer's data. */
 async function send(s, bot, cmdName, data) {
   const payload = { header: { pri: '1', ts: Date.now() / 1000, tzm: 480, ver: '0.0.50' } };
@@ -321,7 +327,7 @@ export async function status(s) {
   // Robots without a station don't answer getStationState
   const [info, charge, battery, error, speed, water, stats, station] = await Promise.all([
     cleanInfo(), ask('getChargeState'), ask('getBattery'), ask('getError'),
-    ask('getSpeed'), ask('getWaterInfo'), ask('getStats'), ask('getStationState').catch(e => { if (!e.noAnswer) throw e; }),
+    ask('getSpeed'), ask('getWaterInfo'), ask('getStats'), ask('getStationState').catch(unanswered()),
   ]);
   return {
     robot: label(bot),
@@ -360,7 +366,7 @@ const PARTS = {
 export async function consumables(s) {
   const bot = await robot(s);
   const parts = await Promise.all(Object.keys(PARTS).map(part =>
-    send(s, bot, 'getLifeSpan', [part]).catch(e => { if (!e.noAnswer) throw e; return []; })));
+    send(s, bot, 'getLifeSpan', [part]).catch(unanswered([]))));
   return parts.flat().map(p => ({
     part: PARTS[p.type] ?? p.type,
     percent: Math.round(100 * p.left / p.total),
@@ -446,7 +452,7 @@ export async function clean(s, list) {
   // Room jobs take the number of passes, which the app sends from its "cleaning times" setting
   const [set, passes] = await Promise.all([
     roomSet(s, bot),
-    send(s, bot, 'getCleanCount').then(d => d.count, e => { if (e.noAnswer) return 1; throw e; }),
+    send(s, bot, 'getCleanCount').then(d => d.count, unanswered(1)),
   ]);
   const known = (set.subsets ?? []).map(r => r.mssid);
   const unknown = ids.filter(id => !known.includes(id));
