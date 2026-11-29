@@ -40,7 +40,7 @@ import { fileURLToPath } from 'url';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync, realpathSync } from 'fs';
 import { homedir } from 'os';
 import { join, dirname } from 'path';
-import { createInterface } from 'readline';
+import { createInterface } from 'readline/promises';
 import { randomBytes, createHash } from 'crypto';
 
 // Credentials may also sit in a .env in the skill folder; variables already set win.
@@ -313,9 +313,9 @@ export async function correct(card, tripId, stop) {
 // --------------------------------------------------------------------------- //
 // SecureTat enrollment + login (interactive bootstrap)
 // --------------------------------------------------------------------------- //
-function ask(prompt) {
+async function ask(prompt) {
   const rl = createInterface({ input: process.stdin, output: process.stderr });
-  return new Promise(res => rl.question(prompt, a => { rl.close(); res(a.trim()); }));
+  try { return (await rl.question(prompt)).trim(); } finally { rl.close(); }
 }
 
 export async function secure(card, codeCb = () => ask('6-digit email code: ')) {

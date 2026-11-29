@@ -17,6 +17,8 @@
 import { fileURLToPath } from 'url';
 import { existsSync, mkdirSync, writeFileSync, realpathSync } from 'fs';
 import { join } from 'path';
+import { setTimeout as sleep } from 'timers/promises';
+import { parseArgs } from 'util';
 
 // The token may also sit in a .env in the skill folder; variables already set win.
 const ENV_FILE = new URL('../.env', import.meta.url);
@@ -63,8 +65,6 @@ export function money(m) {
   return Number((m.amount / 10 ** d).toFixed(d));
 }
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
 /** fetch, retrying network-level failures ("fetch failed": resets, DNS hiccups) a couple of times. */
 async function http(url, init) {
   for (let attempt = 1; ; attempt++) {
@@ -92,9 +92,10 @@ export function client(token = process.env.BREX_API_TOKEN) {
       const body = await r.json().catch(() => null);
       if (r.ok) return body;
       const message = body?.message ?? '';
-      if (r.status === 401) throw Object.assign(new Error('Brex rejected BREX_API_TOKEN (401): it is wrong, revoked or expired'), { status: 401 });
-      if (r.status === 403) throw Object.assign(new Error(`Brex refused ${url.pathname} (403): ${message || 'forbidden'}`), { status: 403 });
-      throw Object.assign(new Error(`Brex ${url.pathname}: HTTP ${r.status} ${message}`.trim()), { status: r.status });
+      const text = r.status === 401 ? 'Brex rejected BREX_API_TOKEN (401): it is wrong, revoked or expired'
+        : r.status === 403 ? `Brex refused ${url.pathname} (403): ${message || 'forbidden'}`
+        : `Brex ${url.pathname}: HTTP ${r.status} ${message}`.trim();
+      throw Object.assign(new Error(text), { status: r.status });
     }
   };
 }
@@ -169,15 +170,16 @@ export function instant(s, end = false) {
   throw new Error(`Dates are YYYY-MM-DD or a UTC time like 2026-10-01T06:00:00Z, not ${s}`);
 }
 
-const FIELD = { purchased: 'purchased_at', posted: 'payment_posted_at', updated: 'updated_at' };
-const OUT_FIELD = { purchased: 'purchasedAt', posted: 'postedAt', updated: 'updatedAt' };
+// by: [the API's field, the output's field]
+const BY = { purchased: ['purchased_at', 'purchasedAt'], posted: ['payment_posted_at', 'postedAt'], updated: ['updated_at', 'updatedAt'] };
 
 /**
  * Expenses whose purchase (`by: 'posted'`: posting, `'updated'`: last change) falls in [from, to].
  * Without `from`, from the 1st of the current month; without `to`, through today (UTC).
  */
 export async function expenses(get, { from, to, by = 'purchased', users = [], all = false, now = new Date() } = {}) {
-  if (!FIELD[by]) throw new Error(`by must be purchased, posted or updated, not ${by}`);
+  if (!BY[by]) throw new Error(`by must be purchased, posted or updated, not ${by}`);
+  const [field, key] = BY[by];
   const start = from ? instant(from) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const end = to ? instant(to, true) : instant(iso(now).slice(0, 10), true);
   if (start >= end) throw new Error(`The window is empty: ${from} is not before ${to ?? 'today'}`);
@@ -194,7 +196,7 @@ export async function expenses(get, { from, to, by = 'purchased', users = [], al
   do {
     const page = await get('/v1/expenses', { ...params, limit: PAGE, cursor });
     for (const e of page.items ?? []) {
-      const t = Date.parse(e[FIELD[by]] ?? '');
+      const t = Date.parse(e[field] ?? '');
       if (!(t >= start.getTime() && t < end.getTime())) continue;
       if (!all && NEVER_CHARGED.has(e.payment_status)) {
         skipped[e.payment_status] = (skipped[e.payment_status] ?? 0) + 1;
@@ -205,7 +207,6 @@ export async function expenses(get, { from, to, by = 'purchased', users = [], al
     cursor = page.next_cursor;
   } while (cursor);
 
-  const key = OUT_FIELD[by];
   rows.sort((a, b) => Date.parse(b[key]) - Date.parse(a[key]) || (a.id < b.id ? -1 : 1));
   const billed = {};
   for (const r of rows) if (r.billedCurrency) billed[r.billedCurrency] = (billed[r.billedCurrency] ?? 0) + r.billedAmount;
@@ -281,26 +282,18 @@ from and to are YYYY-MM-DD (UTC, both included) or UTC times; default: this mont
 
 async function main(argv) {
   const usage = () => { console.error(USAGE); process.exit(1); };
-  const flags = { posted: false, updated: false, all: false, users: [] };
-  const args = [];
-  let flagged = false;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--user') {
-      const v = argv[++i];
-      if (!v || v.startsWith('--')) usage();
-      flags.users.push(...v.split(',').filter(Boolean));
-      flagged = true;
-    } else if (a === '--posted' || a === '--updated' || a === '--all') {
-      flags[a.slice(2)] = flagged = true;
-    } else if (a.startsWith('--')) usage();
-    else args.push(a);
-  }
+  let flags, args;
+  try {
+    ({ values: flags, positionals: args } = parseArgs({ args: argv, allowPositionals: true, options: {
+      posted: { type: 'boolean' }, updated: { type: 'boolean' }, all: { type: 'boolean' }, user: { type: 'string', multiple: true } } }));
+  } catch { usage(); }
+  const flagged = Object.keys(flags).length > 0;
+  const users = (flags.user ?? []).flatMap(v => v.split(',')).filter(Boolean);
   const [cmd, ...rest] = args;
   const print = o => console.log(JSON.stringify(o, null, 2));
   const commands = { // name: [min args, max args, run]
     expenses: [0, 2, g => expenses(g, {
-      from: rest[0], to: rest[1], users: flags.users, all: flags.all,
+      from: rest[0], to: rest[1], users, all: !!flags.all,
       by: flags.posted ? 'posted' : flags.updated ? 'updated' : 'purchased',
     })],
     expense: [1, 1, g => expense(g, rest[0])],

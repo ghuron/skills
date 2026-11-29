@@ -261,28 +261,25 @@ async function cloudFile(s, bot, filename) {
   return r.text();
 }
 
-function decodeMap(raw) {
-  const bin = inflateSync(Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64'));
-  const text = bin.toString('latin1');
-  const at = text.indexOf('{"');
-  return { id: bin.readInt16LE(0), json: at >= 0 ? JSON.parse(Buffer.from(bin.subarray(at)).toString('utf8')) : {} };
-}
-
-async function roomList(s, bot) {
-  const list = (await properties(s, bot, ['6.8']))['6.8'];
-  const object = list && (JSON.parse(list).object_name ?? JSON.parse(list).obj_name);
+/** The rooms on the map in use; `list` is property 6.8, the saved maps' file. */
+async function roomList(s, bot, list) {
+  const info = list && JSON.parse(list);
+  const object = info && (info.object_name ?? info.obj_name);
   const saved = object && JSON.parse(await cloudFile(s, bot, object));
-  const maps = (saved?.mapstr ?? []).filter(m => m.map).map(m => decodeMap(m.map));
-  const map = maps.find(m => m.id === saved.curr_id) ?? (maps.length === 1 ? maps[0] : null);
+  const maps = (saved?.mapstr ?? []).filter(m => m.map).map(m => inflateSync(Buffer.from(m.map, 'base64url')));
+  const map = maps.find(m => m.readInt16LE(0) === saved.curr_id) ?? (maps.length === 1 ? maps[0] : null);
   if (!map) throw new Error(`${label(bot)} has no saved map yet: let it map the home and save the map in the MOVAhome app.`);
-  return Object.entries(map.json.seg_inf ?? {}).map(([id, r]) => ({
+  const at = map.indexOf('{"');
+  const json = at >= 0 ? JSON.parse(map.subarray(at).toString('utf8')) : {};
+  return Object.entries(json.seg_inf ?? {}).map(([id, r]) => ({
     id: Number(id),
     name: r.name ? Buffer.from(r.name, 'base64').toString('utf8') : ROOM_TYPES[r.type] ?? null,
   }));
 }
 
 export async function rooms(s) {
-  return roomList(s, await robot(s));
+  const bot = await robot(s);
+  return roomList(s, bot, (await properties(s, bot, ['6.8']))['6.8']);
 }
 
 // ---------------------------------------------------------------------------
@@ -300,10 +297,10 @@ export async function clean(s, list) {
     await action(s, bot, 2, 1);
     return { ok: true, cleaning: 'all' };
   }
-  const known = (await roomList(s, bot)).map(r => r.id);
+  const p = await properties(s, bot, ['6.8', '4.4', '4.5']);
+  const known = (await roomList(s, bot, p['6.8'])).map(r => r.id);
   const unknown = ids.map(Number).filter(id => !known.includes(id));
   if (unknown.length) throw new Error(`No room ${unknown.join(', ')} on the map in use (rooms: ${known.join(', ')})`);
-  const p = await properties(s, bot, ['4.4', '4.5']);
   const selects = ids.map((id, i) => [Number(id), 1, p['4.4'] ?? 1, p['4.5'] ?? 2, i + 1]);
   await action(s, bot, 4, 1, [{ piid: 1, value: 18 }, { piid: 10, value: JSON.stringify({ selects }) }]);
   return { ok: true, cleaning: ids.map(Number) };

@@ -305,7 +305,7 @@ export async function receipt(s, id) {
       deposit: money(p.deposit),
       bonus: (p.indicators ?? []).some(i => i.name === 'bonusDiscount'),
       discountPercentage: (p.indicators ?? []).find(i => i.percentage)?.percentage ?? null,
-      plasticLevy: p.packageTax?.amount ?? null,
+      plasticLevy: money(p.packageTax),
     })),
     discounts: (r.discounts ?? []).map(d => ({ type: d.type, name: d.name, amount: money(d.amount) })),
     total: money(r.total),

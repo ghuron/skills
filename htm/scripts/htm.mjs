@@ -234,18 +234,17 @@ async function fetchTrips(session, tokenId, from, to) {
   const end = new Date(`${to}T23:59:59.999Z`);
   end.setUTCDate(end.getUTCDate() + 1);
 
-  const trips = [];
-  for (let page = 0; page < 50; page++) {
-    const data = await apiGet(session, '/v1/PortalCustomer/Trips', {
-      ovPayTokenId: tokenId,
-      start: start.toISOString(),
-      end: end.toISOString(),
-      pageSize: 100,
-      pageNumber: page,
-    });
-    trips.push(...data.pages);
-    if (page + 1 >= data.totalPages) break;
-  }
+  const page = pageNumber => apiGet(session, '/v1/PortalCustomer/Trips', {
+    ovPayTokenId: tokenId,
+    start: start.toISOString(),
+    end: end.toISOString(),
+    pageSize: 100,
+    pageNumber,
+  });
+  // The first page says how many there are; the rest (at most 50 in all) are independent.
+  const first = await page(0);
+  const rest = await Promise.all(Array.from({ length: Math.min(first.totalPages, 50) - 1 }, (_, i) => page(i + 1)));
+  const trips = [first, ...rest].flatMap(data => data.pages);
 
   return trips.filter(t => {
     const d = amsterdamDate(t.checkinTransactionTimestamp);
@@ -372,15 +371,12 @@ export function buildRegioCatalog(wipkip, regionPrices) {
   };
 }
 
+/** The number of month steps from `from` that stay within `to`, `from` included. */
 function monthsBetween(from, to) {
-  const months = new Set();
-  const d = new Date(`${from}T00:00:00`);
+  let n = 0;
   const end = new Date(`${to}T00:00:00`);
-  while (d <= end) {
-    months.add(d.toISOString().slice(0, 7));
-    d.setMonth(d.getMonth() + 1);
-  }
-  return months.size;
+  for (const d = new Date(`${from}T00:00:00`); d <= end; d.setMonth(d.getMonth() + 1)) n++;
+  return n;
 }
 
 const round2 = n => Math.round(n * 100) / 100;

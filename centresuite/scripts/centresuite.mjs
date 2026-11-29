@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, realpathSyn
 import { homedir } from 'os';
 import { join } from 'path';
 import { setTimeout as sleep } from 'timers/promises';
+import { parseArgs } from 'util';
 
 // Credentials may also sit in a .env in the skill folder; variables already set win.
 const ENV_FILE = new URL('../.env', import.meta.url);
@@ -73,6 +74,8 @@ async function http(url, init) {
  * One request with the session's cookies, following redirects. Outside a login, a redirect to the
  * logon pages means the session has ended.
  */
+const EXPIRED = `The CentreSuite session has expired: ${LOGIN_HINT}.`;
+
 async function request(s, path, { method = 'GET', body, headers = {}, login = false } = {}) {
   let url = new URL(path, BASE);
   for (let hop = 0; hop < 10; hop++) {
@@ -84,12 +87,12 @@ async function request(s, path, { method = 'GET', body, headers = {}, login = fa
     const location = r.headers.get('location');
     if (r.status >= 300 && r.status < 400 && location) {
       url = new URL(location, url);
-      if (!login && /\/Public\/Logon/i.test(url.pathname)) throw new SessionError(`The CentreSuite session has expired: ${LOGIN_HINT}.`);
+      if (!login && /\/Public\/Logon/i.test(url.pathname)) throw new SessionError(EXPIRED);
       method = 'GET'; body = undefined; headers = {};
       continue;
     }
     const text = await r.text();
-    if (!login && /id="frmLogon"/.test(text)) throw new SessionError(`The CentreSuite session has expired: ${LOGIN_HINT}.`);
+    if (!login && /id="frmLogon"/.test(text)) throw new SessionError(EXPIRED);
     const tsys = r.headers.get('tsys_error');
     if (tsys) {
       let err = {};
@@ -236,8 +239,8 @@ export async function login({ username = process.env.CENTRESUITE_USERNAME, passw
   writeJson(DEVICE_FILE, { signature: dev.signature, machine: s.jar.cookies.Centre_MachineID ?? dev.machine ?? null });
 
   const view = next.text.match(/var currentView = '([^']*)'/)?.[1] ?? null;
-  if (!/\/Public\//i.test(next.url.pathname) && tokenOf(next.text)) {
-    s.token = tokenOf(next.text);
+  s.token = tokenOf(next.text);
+  if (!/\/Public\//i.test(next.url.pathname) && s.token) {
     rmSync(PENDING_FILE, { force: true });
     return { loggedIn: true, savedTo: saveSession(s) };
   }
@@ -249,7 +252,6 @@ export async function login({ username = process.env.CENTRESUITE_USERNAME, passw
   if (view !== 'Idaas') {
     throw new Error(`After the password CentreSuite asks for something this skill can't answer (${view ?? next.url.pathname}): log in once at ${BASE}/Centre in a browser, then run login again.`);
   }
-  s.token = tokenOf(next.text);
   const rid = next.text.match(/otpRid: '([^']+)'/)?.[1];
   const contacts = JSON.parse(next.text.match(/otpContacts: (\[[\s\S]*?\])\s*\n/)?.[1] ?? '[]');
   const contact = pickContact(contacts, by);
@@ -279,8 +281,8 @@ export async function code(passcode) {
     throw new Error(`CentreSuite refused the passcode: ${e.message} Check it, or run login for a new one.`);
   }
   const home = await request(s, '/Centre/Public/Logon/LogonNextStep', { login: true });
-  if (/\/Public\//i.test(home.url.pathname) || !tokenOf(home.text)) throw new Error(`The passcode was accepted, but CentreSuite stopped at ${home.url.pathname}: log in once in a browser to see why`);
   s.token = tokenOf(home.text);
+  if (/\/Public\//i.test(home.url.pathname) || !s.token) throw new Error(`The passcode was accepted, but CentreSuite stopped at ${home.url.pathname}: log in once in a browser to see why`);
   rmSync(PENDING_FILE, { force: true });
   return { loggedIn: true, savedTo: saveSession(s) };
 }
@@ -519,34 +521,27 @@ const USAGE = `Usage: node scripts/centresuite.mjs <command> [args]
 
 async function main(argv) {
   const usage = () => { console.error(USAGE); process.exit(1); };
-  let card = null, all = false;
-  const args = [];
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--card') {
-      card = argv[++i];
-      if (!card || card.startsWith('--')) usage();
-    } else if (a === '--all') all = true;
-    else if (a.startsWith('--')) usage();
-    else args.push(a);
-  }
+  let card, all, args;
+  try {
+    ({ values: { card, all = false }, positionals: args } = parseArgs({ args: argv, allowPositionals: true, options: {
+      card: { type: 'string' }, all: { type: 'boolean' } } }));
+  } catch { usage(); }
   const [cmd, ...rest] = args;
   const print = o => console.log(JSON.stringify(o, null, 2));
   if ((card && !['accounts', 'transactions'].includes(cmd)) || (all && cmd !== 'accounts')) usage();
 
   if (cmd === 'login' && !rest.length) return print(await login());
   if (cmd === 'code' && rest.length === 1) return print(await code(rest[0]));
+  // Every request renews the session: keep the cookies it last set, unless it has ended.
   const withSession = async fn => {
     const s = sessionFromEnv();
-    let ended = false;
     try {
-      return print(await fn(s));
+      print(await fn(s));
     } catch (e) {
-      ended = e instanceof SessionError;
+      if (!(e instanceof SessionError)) saveSession(s);
       throw e;
-    } finally {
-      if (!ended) saveSession(s); // every request renews the session; keep the cookies it last set
     }
+    saveSession(s);
   };
   if (cmd === 'accounts' && !rest.length) return withSession(s => accounts(s, { all, card }));
   if (cmd === 'transactions' && rest.length <= 2) {
