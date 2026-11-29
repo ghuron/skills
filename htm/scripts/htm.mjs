@@ -521,11 +521,42 @@ export async function reorder(session, tokenId, productId, validFrom, birthdate)
     order = await orderApiCall(session, method, `/v3/pad/customertokens/${id}/personalaccountdata`, { birthdate });
   }
 
-  // Some products (Regio Vrij) also want an email address on the order; the webshop fills in the
-  // account's own for a logged-in customer.
-  if (lineIn(order).validations?.some(v => v.code === 'EMAIL_ADDRESS_REQUIRED')) {
+  // Some products want the buyer's details on the order: Regio Vrij an email address, the
+  // recurring (Doorlopend) ones, paid by direct debit after the first month, also their name, date
+  // of birth and a billing address. These are the account holder's, not the pass owner's: the
+  // webshop fills them in from the logged-in account, and so does this.
+  const missing = new Set((lineIn(order).validations ?? []).map(v => v.code));
+  const CUSTOMER_FIELDS = {
+    BIRTHNAME_REQUIRED: 'birthname',
+    SURNAME_REQUIRED: 'surname',
+    DATE_OF_BIRTH_REQUIRED: 'dateOfBirth',
+    EMAIL_ADDRESS_REQUIRED: 'emailAddress',
+  };
+  const ADDRESS_TYPES = { SHIPPING_ADDRESS_REQUIRED: 1, BILLING_ADDRESS_REQUIRED: 2 };
+  const fields = Object.entries(CUSTOMER_FIELDS).filter(([code]) => missing.has(code)).map(([, field]) => field);
+  const addressTypeIds = Object.entries(ADDRESS_TYPES).filter(([code]) => missing.has(code)).map(([, id]) => id);
+  if (fields.length > 0 || addressTypeIds.length > 0) {
     const { person } = await apiGet(session, '/v1/PortalCustomer/GetCustomer');
-    order = await orderApiCall(session, 'PATCH', `/v3/order/${order.orderId}/customer`, { emailAddress: person.emailAddress });
+    if (fields.length > 0) {
+      // The surname's prefix (tussenvoegsel) goes along with the surname, as in the webshop.
+      if (fields.includes('surname') && person.prefix) fields.push('prefix');
+      const customer = Object.fromEntries(fields.map(field => [field, person[field]]));
+      order = await orderApiCall(session, 'PATCH', `/v3/order/${order.orderId}/customer`, customer);
+    }
+    if (addressTypeIds.length > 0) {
+      // Like the webshop: the account's address of that type, else its preferred one, else its first.
+      const addresses = person.addresses ?? [];
+      const pick = typeId => addresses.find(a => a.addressType?.addressTypeId === typeId)
+        ?? addresses.find(a => a.isPreferred) ?? addresses[0];
+      const body = addressTypeIds.map(addressTypeId => {
+        const a = pick(addressTypeId);
+        if (!a) throw new Error('The order needs an address, and the HTM account has none: add one in Mijn HTM');
+        const { street, houseNumber, houseNumberSuffix, postalCode, city, country } = a;
+        return Object.fromEntries(Object.entries({ addressTypeId, street, houseNumber, houseNumberSuffix, postalCode,
+          city, country: country ?? 'NL' }).filter(([, v]) => v != null));
+      });
+      order = await orderApiCall(session, 'PUT', `/v3/order/customer/${order.orderCustomer.orderCustomerId}/addresses`, body);
+    }
   }
 
   // Only this line's own validation matters — the draft order may carry other,
