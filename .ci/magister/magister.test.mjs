@@ -110,6 +110,17 @@ for (const { name, env } of envFiles) {
     assert.ok(typeof message.body === 'string' && !/<\w/.test(message.body), 'Expected plain-text body');
     assert.ok(Array.isArray(message.attachments));
   });
+
+  test(`${name}: absence-notices lists a student's sick and other absence reports`, () => {
+    const students = JSON.parse(runCLI(['students'], env).stdout);
+    const { stdout, stderr, status } = runCLI(['absence-notices', String(students[0].id), '5'], env);
+    assert.equal(status, 0, stderr);
+    // No non-empty check: a student may never have been reported absent
+    for (const n of JSON.parse(stdout)) {
+      assert.ok(typeof n.code === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(n.start), JSON.stringify(n));
+      assert.ok(n.end === null || n.end >= n.start, JSON.stringify(n));
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -130,9 +141,27 @@ test('unknown command: exits with non-zero status', { skip: envFiles.length === 
 });
 
 // ---------------------------------------------------------------------------
-// report-sick — never submits: argument checks exit before any request, and the
-// end-to-end test runs under dry-run.mjs, which refuses every non-login POST.
+// report-sick and report-better — never submit: argument checks exit before any request, and the
+// end-to-end tests run under dry-run.mjs, which refuses every non-GET request but the login's.
 // ---------------------------------------------------------------------------
+
+/** Runs `args(id)` under dry-run for every student of every account: the requests it would send, and why the others sent none. */
+function dryRunAll(args) {
+  const sent = [], reasons = [];
+  for (const { env } of envFiles) {
+    const { stdout, stderr, status } = runCLI(['students'], env);
+    assert.equal(status, 0, stderr);
+    for (const { id } of JSON.parse(stdout)) {
+      const r = runCLI(args(id), env, ['--import', DRY_RUN]);
+      const line = r.stderr.split('\n').find(l => l.startsWith('DRY-RUN '));
+      if (line) sent.push({ id, request: JSON.parse(line.slice(8)), ...r });
+      else reasons.push(r.stderr.split('\n').at(-1));
+    }
+  }
+  return { sent, reasons };
+}
+
+const NOTICES = /^https:\/\/attendance\.magister\.net\/api\/v2\/student\/[0-9a-f]+\/absence-notices/;
 
 test('report-sick: rejects a date other than today or tomorrow', { skip: envFiles.length === 0 }, () => {
   const { status, stderr } = runCLI(['report-sick', '1', '2000-01-03'], envFiles[0].env, ['--import', DRY_RUN]);
@@ -149,25 +178,45 @@ test('report-sick: rejects a missing date', { skip: envFiles.length === 0 }, () 
 
 const sickDate = [amsterdamDate(0), amsterdamDate(1)].find(isWeekday);
 
-test('report-sick: posts a full-day melding for at least one student (dry run)', { skip: !sickDate && 'no weekday today or tomorrow' }, () => {
-  const posts = [];
-  for (const { env } of envFiles) {
-    const { stdout, stderr, status } = runCLI(['students'], env);
-    assert.equal(status, 0, stderr);
-    for (const { id } of JSON.parse(stdout)) {
-      const r = runCLI(['report-sick', String(id), sickDate, 'test'], env, ['--import', DRY_RUN]);
-      const line = r.stderr.split('\n').find(l => l.startsWith('DRY-RUN '));
-      if (line) posts.push({ id, request: JSON.parse(line.slice(8)), ...r });
-    }
-  }
-  assert.ok(posts.length > 0, 'No student offers the absentiemelding link');
-  for (const { id, request, status, stdout } of posts) {
+test('report-sick: posts a sick notice for at least one student (dry run)', { skip: !sickDate && 'no weekday today or tomorrow' }, t => {
+  const { sent, reasons } = dryRunAll(id => ['report-sick', String(id), sickDate, 'test']);
+  // A student who is sick already can't be reported sick again; if none is, someone must be reportable.
+  if (!sent.length && reasons.some(r => /already reported sick/.test(r))) return t.skip('every student is sick already or not reportable');
+  assert.ok(sent.length > 0, `No student can be reported sick: ${[...new Set(reasons)].join('; ')}`);
+  for (const { id, request, status, stdout } of sent) {
     assert.equal(status, 0);
-    assert.match(request.url, new RegExp(`/api/leerlingen/${id}/absentiemeldingen$`));
-    const { begin, einde, opmerking } = request.body;
-    assert.equal(new Date(begin).toLocaleDateString('sv', { timeZone: 'Europe/Amsterdam' }), sickDate);
-    assert.ok(new Date(einde) - new Date(begin) >= 23 * 3_600_000, 'Expected a full day');
-    assert.equal(opmerking, 'test');
-    assert.deepEqual(JSON.parse(stdout), { reported: true, id, date: sickDate, note: 'test' });
+    assert.equal(request.method, 'POST');
+    assert.match(request.url, new RegExp(`${NOTICES.source}$`));
+    const { attendanceTypeCode, startDateTime, comment } = request.body;
+    assert.equal(attendanceTypeCode, 'ZK');
+    assert.equal(new Date(startDateTime).toLocaleDateString('sv', { timeZone: 'Europe/Amsterdam' }), sickDate);
+    assert.equal(comment, 'test');
+    const { start, ...out } = JSON.parse(stdout);
+    assert.deepEqual(out, { reported: true, id, date: sickDate, note: 'test' });
+    assert.equal(start.slice(0, 10), sickDate);
+  }
+});
+
+test('report-better: rejects a time other than today, tomorrow or HH:MM', { skip: envFiles.length === 0 }, () => {
+  const { status, stderr } = runCLI(['report-better', '1', 'noon'], envFiles[0].env, ['--import', DRY_RUN]);
+  assert.notEqual(status, 0);
+  assert.match(stderr, /Usage/);
+  assert.doesNotMatch(stderr, /DRY-RUN/);
+});
+
+test('report-better: ends the open sick notice tonight for a student who is sick (dry run)', { skip: envFiles.length === 0 }, t => {
+  const { sent } = dryRunAll(id => ['report-better', String(id), 'tomorrow']);
+  if (!sent.length) return t.skip('no student is reported sick');
+  const tonight = `${amsterdamDate(0)} 23:59`;
+  for (const { id, request, status, stdout } of sent) {
+    assert.equal(status, 0);
+    assert.equal(request.method, 'PATCH');
+    assert.match(request.url, new RegExp(`${NOTICES.source}/[0-9a-f-]+$`));
+    const end = new Date(request.body.endDateTime).toLocaleString('sv', { timeZone: 'Europe/Amsterdam' }).slice(0, 16);
+    assert.equal(end, tonight);
+    const out = JSON.parse(stdout);
+    assert.equal(out.reportedBetter, true);
+    assert.equal(out.id, id);
+    assert.equal(out.sickUntil, tonight.replace(' ', 'T'));
   }
 });

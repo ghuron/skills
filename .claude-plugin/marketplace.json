@@ -11,9 +11,9 @@
       "name": "magister",
       "source": "./",
       "skills": ["./magister"],
-      "description": "Magister school portal: timetable with homework and tests, grades, absences, messages, and reporting a child sick.",
+      "description": "Magister school portal: timetable with homework and tests, grades, absences, messages, and reporting a child sick and back at school.",
       "category": "education",
-      "keywords": ["magister", "school", "homework", "huiswerk", "grades", "cijfers", "ziekmelding", "netherlands"],
+      "keywords": ["magister", "school", "homework", "huiswerk", "grades", "cijfers", "ziekmelding", "betermelding", "netherlands"],
       "license": "MIT-0",
       "homepage": "https://github.com/ghuron/skills/tree/main/magister",
       "repository": "https://github.com/ghuron/skills"
