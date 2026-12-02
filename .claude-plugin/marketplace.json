@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "ghuron-skills",
-  "description": "Agent skills for everyday services. Dutch: Magister (school), OVpay and HTM (public transport), Budget Thuis (energy), Dunea (water), Vodafone (mobile), ICS (credit cards), ABN AMRO (bank exports) and Albert Heijn (groceries). Home: Epson printer ink, and Ecovacs and MOVA robot vacuums. Work: Brex corporate card expenses and PNC corporate card transactions on CentreSuite.",
+  "description": "Agent skills for everyday services. Dutch: Magister (school), OVpay and HTM (public transport), Budget Thuis (energy), Dunea (water), Vodafone (mobile), ICS (credit cards), ABN AMRO (bank exports) and Albert Heijn (groceries). Home: Epson printer ink, and Ecovacs and MOVA robot vacuums. Work: Brex corporate card expenses and PNC corporate card transactions on CentreSuite. Mail: a Gmail mailbox, read-only.",
   "owner": {
     "name": "ghuron",
     "url": "https://github.com/ghuron"
@@ -126,6 +126,17 @@
       "keywords": ["centresuite", "pnc", "corporate-card", "commercial-card", "credit-card", "transactions", "expenses", "reconciliation"],
       "license": "MIT-0",
       "homepage": "https://github.com/ghuron/skills/tree/main/centresuite",
+      "repository": "https://github.com/ghuron/skills"
+    },
+    {
+      "name": "gmail",
+      "source": "./",
+      "skills": ["./gmail"],
+      "description": "Gmail, read-only through the Gmail API: messages found with Gmail's own search syntax, a message or a whole thread as plain text with labels and attachments, labels with message and unread counts, and attachment downloads. For a second Gmail account next to a Gmail connector, or on its own.",
+      "category": "productivity",
+      "keywords": ["gmail", "email", "mail", "inbox", "search", "threads", "attachments", "google"],
+      "license": "MIT-0",
+      "homepage": "https://github.com/ghuron/skills/tree/main/gmail",
       "repository": "https://github.com/ghuron/skills"
     },
     {
