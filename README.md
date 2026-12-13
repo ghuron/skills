@@ -1,7 +1,7 @@
 # Agent skills for everyday services
 
 [Agent Skills](https://agentskills.io) for the services a household in the Netherlands runs on (school, public transport,
-energy, water, mobile, banking and groceries), for devices at home (a printer, a robot vacuum) and for work (Brex and PNC
+energy, water, mobile, banking and groceries), for devices at home (a printer, robot vacuums, a humidifier) and for work (Brex and PNC
 corporate cards). Each is a small Node.js 22+ CLI without npm dependencies, plus a `SKILL.md` that tells the agent how to
 use it.
 
@@ -21,6 +21,7 @@ use it.
 | [epson](epson/SKILL.md) | Ink levels of an Epson Expression XP-series network printer |
 | [ecovacs](ecovacs/SKILL.md) | Ecovacs DEEBOT robot vacuum: status, consumables, cleaning history, rooms; starts, pauses, stops and docks it |
 | [mova](mova/SKILL.md) | MOVA robot vacuum (MOVAhome app): status with the station's water tanks, consumables, cleaning history, rooms; starts, pauses, stops and docks it |
+| [vesync](vesync/SKILL.md) | Levoit OasisMist 1000S humidifier (VeSync app): room humidity, target, mode, mist level, water tank; turns it on and off, sets target, mode, mist level, display, night light and an off timer |
 
 Skills that work but less reliably, for example because each login needs you to solve a CAPTCHA, are on the
 [experimental](https://github.com/ghuron/skills/tree/experimental#experimental) branch.
@@ -41,7 +42,7 @@ Updating with `npx skills` replaces the folder, `.env` included.
 ## Disclaimer
 
 Unofficial tools, not affiliated with or endorsed by Magister, OVpay, HTM, Budget Thuis, Dunea, Vodafone, ICS, ABN AMRO,
-Albert Heijn, Brex, CentreSuite, PNC, Epson, Ecovacs or MOVA. Most use the same undocumented APIs as the services' own
+Albert Heijn, Brex, CentreSuite, PNC, Epson, Ecovacs, MOVA, VeSync or Levoit. Most use the same undocumented APIs as the services' own
 websites and apps, which can change without notice; brex uses Brex's public API.
 
 ## License
