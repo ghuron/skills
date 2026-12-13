@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "ghuron-skills-experimental",
-  "description": "Agent skills for everyday services. Dutch: Magister (school), OVpay and HTM (public transport), Budget Thuis (energy), Dunea (water), Vodafone (mobile), ICS (credit cards), ABN AMRO (bank exports) and Albert Heijn (groceries). Home: Epson printer ink, and Ecovacs and MOVA robot vacuums. Work: Brex corporate card expenses and PNC corporate card transactions on CentreSuite.",
+  "description": "Agent skills for everyday services. Dutch: Magister (school), OVpay and HTM (public transport), Budget Thuis (energy), Dunea (water), Vodafone (mobile), ICS (credit cards), ABN AMRO (bank exports) and Albert Heijn (groceries). Home: Epson printer ink, Ecovacs and MOVA robot vacuums, and a Levoit humidifier (VeSync). Work: Brex corporate card expenses and PNC corporate card transactions on CentreSuite.",
   "owner": {
     "name": "ghuron",
     "url": "https://github.com/ghuron"
@@ -159,6 +159,17 @@
       "keywords": ["mova", "movahome", "dreame", "robot-vacuum", "stofzuiger", "vacuum", "mop", "smart-home"],
       "license": "MIT-0",
       "homepage": "https://github.com/ghuron/skills/tree/main/mova",
+      "repository": "https://github.com/ghuron/skills"
+    },
+    {
+      "name": "vesync",
+      "source": "./",
+      "skills": ["./vesync"],
+      "description": "Levoit OasisMist 1000S humidifier through the VeSync app's cloud: room humidity, target, mode, mist level, water tank, display, night light and timer; turn it on or off, set the target humidity, mode or mist level, switch the display, night light or auto stop, and set an off timer.",
+      "category": "home",
+      "keywords": ["vesync", "levoit", "oasismist", "humidifier", "luchtbevochtiger", "humidity", "smart-home"],
+      "license": "MIT-0",
+      "homepage": "https://github.com/ghuron/skills/tree/main/vesync",
       "repository": "https://github.com/ghuron/skills"
     },
     {
