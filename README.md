@@ -32,7 +32,7 @@ needs that.
 | Skill | What it does |
 |---|---|
 | [amex-atwork](amex-atwork/SKILL.md) | American Express @ Work (US corporate cards), as Program Administrator: program balance and limit, cards, every card's posted and pending transactions. You log in yourself in a browser window, CAPTCHA included, and the session ends 5 minutes after its last use |
-| [anthropic-billing](anthropic-billing/SKILL.md) | Anthropic billing (Claude Console and claude.ai): invoices with type and amount, invoice PDFs, credit balances and auto-reload, a Team plan's next invoice. You log in yourself in a browser window; a Console session lasts 7 days, a claude.ai one 28 |
+| [anthropic-billing](anthropic-billing/SKILL.md) | Anthropic billing (Claude Console and claude.ai): invoices with type and amount, invoice PDFs, credit balances and auto-reload, a Team plan's next invoice, and a claude.ai organization's members with their seats. You log in yourself in a browser window; a Console session lasts 7 days, a claude.ai one 28 |
 
 Install from this branch with `npx skills add ghuron/skills#experimental --skill amex-atwork`, or in Claude Code with
 `/plugin marketplace add ghuron/skills#experimental`, then `/plugin install amex-atwork@ghuron-skills-experimental`.

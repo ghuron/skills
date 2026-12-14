@@ -5,7 +5,7 @@
  * Asserts the shape of every reading command's output against the live account, and that the
  * numbers agree with each other, so a change at Anthropic fails loudly instead of returning wrong
  * data. `login` isn't tested: it needs a person at a browser window. Without a live session the
- * live tests skip.
+ * live tests skip; `members` also skips without a claude.ai session.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,7 +35,7 @@ const json = r => { assert.equal(r.status, 0, r.stderr); return JSON.parse(r.std
 const daysAgo = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 
 test('no session: commands ask for login', () => {
-  for (const args of [['orgs'], ['invoices'], ['pdf', 'X-0001']]) {
+  for (const args of [['orgs'], ['invoices'], ['pdf', 'X-0001'], ['members']]) {
     const r = run(args, NO_SESSIONS);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /anthropic-billing\.mjs login/);
@@ -54,7 +54,7 @@ test('bad dates and arguments fail before anything is fetched', () => {
   assert.match(r.stderr, /YYYY-MM-DD/);
   assert.throws(() => dateWindow('2026-05-02', '2026-05-01'), /empty/);
   assert.deepEqual(dateWindow(), { from: null, to: null });
-  for (const args of [['orgs', '--org', 'x'], ['login', 'other'], ['invoices', '--org'], ['nothing']]) {
+  for (const args of [['orgs', '--org', 'x'], ['login', 'other'], ['invoices', '--org'], ['members', 'x'], ['nothing']]) {
     assert.match(run(args, NO_SESSIONS).stderr, /^Usage:/, args.join(' '));
   }
 });
@@ -125,4 +125,24 @@ test('CLI pdf: saves an invoice PDF', { skip }, t => {
     rmSync(dir, { recursive: true, force: true });
   }
   assert.match(run(['pdf', 'NONE-0000']).stderr, /No invoice NONE-0000/);
+});
+
+test('CLI members: every member once, seats add up, oldest first', { skip: skip || (!s?.claude && 'no claude.ai session') }, () => {
+  const r = json(run(['members']));
+  for (const o of r.orgs) {
+    assert.match(o.orgId, /^[0-9a-f-]{36}$/);
+    assert.equal(o.count, o.members.length);
+    if (o.total !== undefined) assert.fail(`the member list holds ${o.count} of ${o.total} members`);
+    assert.equal(Object.values(o.seats).reduce((t, n) => t + n, 0), o.count, 'seats do not add up');
+    assert.equal(new Set(o.members.map(m => m.id)).size, o.count, 'a member listed twice');
+    for (const [k, m] of o.members.entries()) {
+      assert.match(m.id, /^[0-9a-f-]{36}$/);
+      assert.ok(m.role && m.seat, 'no role or seat');
+      assert.ok(!isNaN(Date.parse(m.joined)) && !isNaN(Date.parse(m.updated)), 'joined or updated is not a time');
+      if (k) assert.ok(o.members[k - 1].joined <= m.joined, 'not oldest first');
+    }
+  }
+  if (!r.orgs.length) return;
+  const one = json(run(['members', '--org', r.orgs[0].orgId]));
+  assert.deepEqual(one.orgs.map(o => o.orgId), [r.orgs[0].orgId]);
 });

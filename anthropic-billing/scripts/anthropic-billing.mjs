@@ -3,9 +3,9 @@
  * Anthropic billing CLI — reads the billing of the Anthropic organizations a person belongs to:
  * Claude Console (API) organizations and claude.ai organizations (Team, Enterprise, personal plans).
  * Their invoices with number, type, status and amount, invoice PDFs, credit balances with
- * auto-reload, and a subscription's next invoice. Reads the sessions from
- * ANTHROPIC_BILLING_CONSOLE_SESSION and ANTHROPIC_BILLING_CLAUDE_SESSION, set by `login`, which
- * opens a browser window to log in.
+ * auto-reload, a subscription's next invoice, and a claude.ai organization's members with their
+ * seat tiers. Reads the sessions from ANTHROPIC_BILLING_CONSOLE_SESSION and
+ * ANTHROPIC_BILLING_CLAUDE_SESSION, set by `login`, which opens a browser window to log in.
  *
  * Usage: node scripts/anthropic-billing.mjs <command> [args]   (commands: see USAGE below)
  */
@@ -50,10 +50,13 @@ const loginHint = site => `run \`node scripts/anthropic-billing.mjs login${site 
 class SessionError extends Error {}
 
 // ---------------------------------------------------------------------------
-// Login: a real browser window (own profile in ANTHROPIC_BILLING_STATE) where the person logs in
-// as on the website, with Google or an emailed code. `login` waits until the site has set a new
-// sessionKey cookie that the API accepts, then saves it. A session the profile already holds and
-// the API still accepts is taken without asking.
+// Login: an ordinary browser window (own profile in ANTHROPIC_BILLING_STATE), not driven by this
+// script, where the person logs in as on the website, with Google (2FA included) or an emailed
+// code, and then closes it. Only then is the browser started over the DevTools pipe, on a blank
+// page, to read the sessionKey cookies the profile now holds; those the API accepts are saved. A
+// window the script drives while the person logs in got stuck: after a Google sign-in, claude.ai's
+// Cloudflare check looped. A session the profile already holds and the API still accepts is taken
+// without opening the login pages.
 // ---------------------------------------------------------------------------
 
 /** The browser to log in with: ANTHROPIC_BILLING_CHROME, a Chrome, Chromium or Edge on PATH or in its usual place, or Playwright's Chromium. */
@@ -82,7 +85,7 @@ export function findBrowser() {
   if (existsSync(playwright)) {
     const builds = readdirSync(playwright).filter(d => /^chromium-\d+$/.test(d)).sort((a, b) => b.split('-')[1] - a.split('-')[1]);
     for (const b of builds) {
-      for (const sub of ['chrome-linux64', 'chrome-linux']) {
+      for (const sub of ['chrome-linux64', 'chrome-linux-arm64', 'chrome-linux']) {
         if (existsSync(join(playwright, b, sub, 'chrome'))) return join(playwright, b, sub, 'chrome');
       }
     }
@@ -156,10 +159,43 @@ async function accepted(site, session) {
 
 const day = seconds => (seconds > 0 ? new Date(seconds * 1000).toISOString().slice(0, 10) : null);
 
+const BROWSER_ARGS = [`--user-data-dir=${PROFILE}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', '--window-size=1200,900'];
+
 /**
- * Opens the sites' login pages in a browser window and waits until the person has logged in to
- * each (or closed the window). `say` gets progress for the person. Returns {site: {session,
- * expires}} for the sites logged in to.
+ * The sessionKey cookie each site has in the profile, or null: read over the DevTools pipe from a
+ * blank window that closes again at once. Not headless, so the cookies are decrypted the same way
+ * as in the window the person logged in with.
+ */
+async function profileSessions(executable) {
+  const browser = new Browser(executable, [...BROWSER_ARGS, 'about:blank']);
+  try {
+    for (let i = 0; i < 50; i++) { // until the browser has its first page
+      await sleep(200);
+      if ((await browser.send('Target.getTargets')).targetInfos.some(t => t.type === 'page')) break;
+    }
+    const { cookies } = await browser.send('Storage.getCookies');
+    return Object.fromEntries(Object.entries(SITES).map(([site, d]) => [site, cookies.find(c => c.name === 'sessionKey' && c.domain === d.cookie) ?? null]));
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Opens the URLs in an ordinary window of the profile; `done` settles once the browser has exited (or `timeout` ends it). */
+function ordinaryWindow(executable, urls, timeout) {
+  const proc = spawn(executable, [...BROWSER_ARGS, ...urls], { stdio: 'ignore' });
+  const done = new Promise((resolve, reject) => {
+    // SIGTERM lets Chromium shut down cleanly, so the cookies it holds are written to the profile.
+    const timer = setTimeout(() => proc.kill('SIGTERM'), timeout);
+    proc.once('exit', () => { clearTimeout(timer); resolve(); });
+    proc.once('error', e => { clearTimeout(timer); reject(e); });
+  });
+  return { proc, done };
+}
+
+/**
+ * Opens the sites' login pages in an ordinary browser window and waits until the person has
+ * closed it (or `timeout` has passed), then takes the sessions the profile holds. `say` gets
+ * progress for the person. Returns {site: {session, expires}} for the sites logged in to.
  */
 export async function login({ sites = Object.keys(SITES), say = () => {}, timeout = LOGIN_TIMEOUT } = {}) {
   for (const s of sites) if (!SITES[s]) throw new Error(`login takes console or claude, not ${s}`);
@@ -169,56 +205,36 @@ export async function login({ sites = Object.keys(SITES), say = () => {}, timeou
   mkdirSync(PROFILE, { recursive: true, mode: 0o700 });
   writeFileSync(PID_FILE, String(process.pid), { mode: 0o600 });
 
-  const browser = new Browser(executable, [
-    `--user-data-dir=${PROFILE}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble',
-    '--window-size=1200,900', 'about:blank',
-  ]);
-  const stop = () => { browser.proc.kill(); rmSync(PID_FILE, { force: true }); process.exit(130); };
+  let window = null;
+  const stop = () => { window?.proc.kill(); rmSync(PID_FILE, { force: true }); process.exit(130); };
   process.once('SIGINT', stop).once('SIGTERM', stop);
   const found = {};
-  try {
-    const sessionCookie = async site => {
-      const { cookies } = await browser.send('Storage.getCookies');
-      return cookies.find(c => c.name === 'sessionKey' && c.domain === SITES[site].cookie) ?? null;
-    };
-    const pages = async () => (await browser.send('Target.getTargets')).targetInfos.filter(t => t.type === 'page');
-    let blank = [];
-    for (let i = 0; i < 50 && !blank.length; i++) {
-      await sleep(200);
-      blank = await pages();
-    }
-
-    // A session the profile still holds counts; one Anthropic no longer accepts doesn't.
-    const stale = {};
-    for (const site of sites) {
-      const c = await sessionCookie(site);
+  // A session the profile holds counts; one Anthropic no longer accepts doesn't.
+  const take = async (held, wanted, message) => {
+    for (const site of wanted) {
+      const c = held[site];
       if (c && await accepted(site, c.value)) {
         found[site] = { session: c.value, expires: day(c.expires) };
-        say(`Still logged in to ${SITES[site].name}: no login needed there.`);
-      } else stale[site] = c?.value ?? null;
-    }
-    const todo = sites.filter(s => !found[s]);
-    if (!todo.length) return found;
-    for (const site of todo) await browser.send('Target.createTarget', { url: SITES[site].login });
-    for (const b of blank) await browser.send('Target.closeTarget', { targetId: b.targetId }).catch(() => {});
-    say(`Opened ${todo.map(s => SITES[s].name).join(' and ')} in a browser window (${executable}). `
-      + `Log in there${todo.length > 1 ? ' to each, in its own tab' : ''}, as on the website. Waiting up to ${timeout / 60_000} minutes.`);
-
-    for (const end = Date.now() + timeout; todo.some(s => !found[s]);) {
-      if (Date.now() > end) break;
-      await sleep(1000);
-      if (browser.closed) break;
-      for (const site of todo.filter(s => !found[s])) {
-        const c = await sessionCookie(site).catch(() => null);
-        if (!c || c.value === stale[site]) continue;
-        if (await accepted(site, c.value)) {
-          found[site] = { session: c.value, expires: day(c.expires) };
-          say(`Logged in to ${SITES[site].name}.`);
-        } else stale[site] = c.value;
+        say(message(SITES[site].name));
       }
     }
+  };
+  try {
+    await take(await profileSessions(executable), sites, name => `Still logged in to ${name}: no login needed there.`);
+    const todo = sites.filter(s => !found[s]);
+    if (!todo.length) return found;
+    // On macOS the browser keeps running when its last window closes.
+    const close = process.platform === 'darwin' ? 'quit the browser (Cmd+Q)' : 'close the window';
+    window = ordinaryWindow(executable, todo.map(s => SITES[s].login), timeout);
+    const opened = Date.now();
+    say(`Opened ${todo.map(s => SITES[s].name).join(' and ')} in a browser window (${executable}). `
+      + `Log in there${todo.length > 1 ? ' to each, in its own tab' : ''}, as on the website, then ${close}. Waiting up to ${Math.ceil(timeout / 60_000)} minutes.`);
+    await window.done;
+    window = null;
+    if (Date.now() - opened < 5000) say(`The browser closed at once: is another browser running with the profile ${PROFILE}?`);
+    await take(await profileSessions(executable), todo, name => `Logged in to ${name}.`);
   } finally {
-    await browser.close();
+    process.off('SIGINT', stop).off('SIGTERM', stop);
     rmSync(PID_FILE, { force: true });
   }
   if (!Object.keys(found).length) throw new Error(`Not logged in to ${sites.map(s => SITES[s].name).join(' or ')}; run \`login\` again.`);
@@ -476,6 +492,45 @@ export async function pdf(s, number, file) {
   return { ...shown, savedTo: path, bytes: data.length };
 }
 
+/**
+ * The members of every claude.ai organization whose member list the claude.ai session can read
+ * (an owner's or an admin's role can, also without billing access), each with their seat tier and
+ * when they joined, oldest first. A Team plan bills a seat bought mid-period at once, prorated to
+ * the renewal, so a "seat changes" invoice can be matched to the member who joined or changed seat
+ * then. `org` keeps the organizations whose name contains it (or whose id it is).
+ */
+export async function members(s, { org } = {}) {
+  if (!s.claude) throw new Error(`No claude.ai session: ${loginHint('claude')}.`);
+  const keep = orgFilter(org);
+  const all = (await memberships(s)).filter(o => o.kind === 'claude' && keep(o));
+  if (org && !all.length) throw new Error(`No claude.ai organization matches ${org}`);
+  const results = await Promise.all(all.map(async o => {
+    try {
+      const list = await api('claude', s.claude, `/api/organizations/${o.id}/members`);
+      // The paged list's total: a check that the unpaged one above is complete.
+      const total = (await api('claude', s.claude, `/api/organizations/${o.id}/members_v2?limit=1`).catch(() => null))?.pagination?.total;
+      const invites = await api('claude', s.claude, `/api/organizations/${o.id}/invites`).catch(() => null);
+      const rows = list.map(m => ({
+        id: m.account?.uuid ?? null, name: m.account?.full_name ?? null, email: m.account?.email_address ?? null,
+        role: m.role ?? null, seat: m.seat_tier ?? null, joined: m.created_at ?? null, updated: m.updated_at ?? null,
+      })).sort((a, b) => (a.joined ?? '').localeCompare(b.joined ?? ''));
+      const seats = {};
+      for (const m of rows) seats[m.seat] = (seats[m.seat] ?? 0) + 1;
+      return {
+        org: {
+          org: o.name, orgId: o.id, role: o.role, count: rows.length,
+          ...(total != null && total !== rows.length && { total }),
+          seats, pendingInvites: Array.isArray(invites) ? invites.length : null, members: rows,
+        },
+      };
+    } catch (e) {
+      return { skipped: { org: o.name, orgId: o.id, reason: `${refusal(e)} (role: ${o.role})` } };
+    }
+  }));
+  const skipped = results.flatMap(r => r.skipped ?? []);
+  return { orgs: results.flatMap(r => r.org ?? []), ...(skipped.length && { skipped }) };
+}
+
 // ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------
@@ -488,7 +543,9 @@ const USAGE = `Usage: node scripts/anthropic-billing.mjs <command> [args]
                              invoices of every organization whose billing you can read, newest first;
                              dates YYYY-MM-DD, both included (default: all)
   pdf <invoice number> [file]
-                             saves an invoice's PDF (default <number>.pdf)`;
+                             saves an invoice's PDF (default <number>.pdf)
+  members [--org <name|id>]  members of every claude.ai organization whose members you can read,
+                             with their seat tier and when they joined`;
 
 async function main(argv) {
   const usage = () => { console.error(USAGE); process.exit(1); };
@@ -498,7 +555,7 @@ async function main(argv) {
   } catch { usage(); }
   const [cmd, ...rest] = args;
   const print = o => console.log(JSON.stringify(o, null, 2));
-  if (org && cmd !== 'invoices') usage();
+  if (org && cmd !== 'invoices' && cmd !== 'members') usage();
 
   if (cmd === 'login' && rest.length <= 1) {
     if (rest[0] && !SITES[rest[0]]) usage();
@@ -512,6 +569,7 @@ async function main(argv) {
     return print(await invoices(sessions(), { from: rest[0], to: rest[1], org }));
   }
   if (cmd === 'pdf' && rest.length >= 1 && rest.length <= 2) return print(await pdf(sessions(), rest[0], rest[1]));
+  if (cmd === 'members' && !rest.length) return print(await members(sessions(), { org }));
   usage();
 }
 
