@@ -3,9 +3,9 @@
  * Run: node --test ovpay.test.mjs   (reads OVPAY_REFRESH_TOKEN from ovpay/.env)
  *
  * OVpay's offline token rotates and invalidates on every refresh, so the skill
- * persists the newest token to OVPAY_STATE (default ~/.ovpay/tokens.json). On a
- * fresh machine it seeds from OVPAY_REFRESH_TOKEN; this test pushes the rotated
- * token back to the vault so the next (fresh-machine) run keeps working.
+ * persists the newest token to OVPAY_STATE (default ~/.ovpay/tokens.json). Each
+ * machine keeps its own and logs in again when it finds it dead (see .ci/PLAN.md);
+ * the token is not kept in Infisical.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -84,16 +84,4 @@ test('correction: options for the first card\'s newest trip', { skip: !haveToken
   assert.ok(c.status === null || typeof c.status === 'string');
   assert.ok(Array.isArray(c.stops));
   for (const s of c.stops) assert.ok(s.code && s.name, JSON.stringify(s));
-});
-
-// Keep the vault seed usable on the next fresh-machine run (best-effort).
-test('persist rotated offline token back to the vault', { skip: !existsSync(STATE) && 'no state to persist' }, () => {
-  const rt = JSON.parse(readFileSync(STATE, 'utf8')).refresh_token;
-  assert.ok(rt, 'state file should contain a rotated refresh_token');
-  const res = spawnSync('infisical', [
-    'secrets', 'set', `OVPAY_REFRESH_TOKEN=${rt}`,
-    '--projectId', 'd56a074c-446e-466b-a6ba-91284fe0a42b',
-    '--domain', 'https://eu.infisical.com/api', '--env', 'dev', '--path', '/ovpay',
-  ], { encoding: 'utf8' });
-  if (res.status !== 0) console.warn('  (writeback skipped: infisical not available/authed)');
 });
