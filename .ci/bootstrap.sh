@@ -16,7 +16,8 @@ export PATH="$HOME/.local/node_modules/.bin:$PATH"
 
 if [ -z "${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}" ]; then
   echo "==> Logging in to Infisical — your browser will open"
-  infisical login
+  source "$CI/infisical.sh"
+  infisical login --domain="$INFISICAL_DOMAIN"
 fi
 
 bash "$CI/pull-secrets.sh"
