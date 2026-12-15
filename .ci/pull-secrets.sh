@@ -63,6 +63,7 @@ write_env /dunea           dunea/.env
 write_env /vodafone        vodafone/.env
 write_env /brex            brex/.env
 write_env /gmail           gmail/.env
+write_env /anthropic-billing anthropic-billing/.env
 
 # ---------------------------------------------------------------------------
 # System secrets
