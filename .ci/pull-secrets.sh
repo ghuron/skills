@@ -53,7 +53,8 @@ write_env /brex            brex/.env
 write_env /centresuite     centresuite/.env   # the login; sessions last 15 minutes
 write_env /icscards        icscards/.env      # the login; sessions last a few minutes
 write_env /gmail           gmail/.env
-write_env /anthropic-billing anthropic-billing/.env
+write_env /anthropic-billing anthropic-billing/.env   # sessions for 7 and 28 days: push-secrets.sh after `login`
+write_env /amex-atwork     amex-atwork/.env   # the login; sessions last 5 minutes
 
 # ---------------------------------------------------------------------------
 # System secrets
