@@ -28,6 +28,11 @@
       "skills": ["icscards", "abn-amro", "ah", "brex", "centresuite"]
     },
     {
+      "title": "Mail",
+      "description": "Searching and reading a Gmail mailbox.",
+      "skills": ["gmail"]
+    },
+    {
       "title": "Home",
       "skills": ["epson", "ecovacs", "mova", "vesync"]
     },

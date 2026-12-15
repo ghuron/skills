@@ -62,6 +62,7 @@ write_env /budgetthuis     budgetthuis/.env
 write_env /dunea           dunea/.env
 write_env /vodafone        vodafone/.env
 write_env /brex            brex/.env
+write_env /gmail           gmail/.env
 
 # ---------------------------------------------------------------------------
 # System secrets

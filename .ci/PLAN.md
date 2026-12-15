@@ -105,11 +105,12 @@ claude.ai connectors exist in headless mode (unverified).
   Exchange the refresh token at `https://oauth2.googleapis.com/token`.
 - **Search:** `GET https://gmail.googleapis.com/gmail/v1/users/me/messages?q=from:<sender> after:<epoch>`,
   then `…/messages/<id>?format=full`. Bodies are base64url; the link is in the HTML part.
-- **Credentials:** `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` in Infisical at
-  `/gmail`. `pull-secrets.sh` writes them to `.ci/.env`, which `.*` in `.gitignore` already ignores
-  (check with `git check-ignore`).
-- **One-time setup:** `.ci/gmail-auth.mjs` runs a loopback redirect on 127.0.0.1, opens the consent
-  page, exchanges the code and writes `GMAIL_REFRESH_TOKEN` to Infisical.
+- **Credentials:** `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` and `GMAIL_USER`
+  in Infisical at `/gmail`. `pull-secrets.sh` writes them to `gmail/.env`, the gmail skill's, which
+  `.*` in `.gitignore` already ignores. `mail.mjs` can import the skill's `accessToken` and `client`.
+- **One-time setup:** `node gmail/scripts/gmail.mjs auth` runs a loopback redirect on 127.0.0.1,
+  prints the consent link, exchanges the code and writes `GMAIL_REFRESH_TOKEN` and `GMAIL_USER` to
+  `gmail/.env`; copy them to Infisical.
 - **Lifetime:** the refresh token lasts until revoked, until the Google password changes, or 6
   months unused. In "Testing" publishing status Google expires it after **7 days**, so the app must
   be published ("In production"). It stays unverified, with a one-time warning screen; that's fine
@@ -198,7 +199,7 @@ Run the whole job as a dedicated user on the box that has only this repo and the
 
 **Build, testable on any machine:**
 
-3. `.ci/gmail-auth.mjs` and `.ci/mail.mjs`; `pull-secrets.sh` writes `/gmail` to `.ci/.env`.
+3. `.ci/mail.mjs`, on the gmail skill's sign-in (`gmail auth`; `pull-secrets.sh` writes `/gmail` to `gmail/.env`).
    Done when `mail.mjs budgetthuis-link` returns a link after `budgetthuis.mjs login`.
 4. `.ci/ovpay/relogin.mjs`; drop the vault write-back test. Done when ovpay works again on the
    day-to-day machine and the code email's sender is recorded in `mail.mjs`.

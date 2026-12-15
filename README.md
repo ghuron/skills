@@ -1,9 +1,9 @@
 # Agent skills for everyday services
 
 [Agent Skills](https://agentskills.io) for the services a household in the Netherlands runs on (school, public transport,
-energy, water, mobile, banking and groceries), for devices at home (a printer, robot vacuums, a humidifier) and for work (Brex and PNC
-corporate cards). Each is a small Node.js 22+ CLI without npm dependencies, plus a `SKILL.md` that tells the agent how to
-use it.
+energy, water, mobile, banking and groceries), for devices at home (a printer, robot vacuums, a humidifier), for work (Brex
+and PNC corporate cards) and for reading a Gmail mailbox. Each is a small Node.js 22+ CLI without npm dependencies, plus a
+`SKILL.md` that tells the agent how to use it.
 
 | Skill | What it does |
 |---|---|
@@ -18,6 +18,7 @@ use it.
 | [ah](ah/SKILL.md) | Albert Heijn: online orders, invoices (PDF), in-store receipts with Bonus discounts; invoices to CSV |
 | [brex](brex/SKILL.md) | Brex corporate cards: expenses with cardholder, merchant, category, amounts as purchased and billed, memo and receipts, by purchase, posting or change date; receipt downloads |
 | [centresuite](centresuite/SKILL.md) | CentreSuite (PNC corporate cards): accounts with balance, limit and last statement; every account's transactions, each once, by statement cycle or date window; logs in with a passcode CentreSuite emails |
+| [gmail](gmail/SKILL.md) | Gmail, read-only: search with Gmail's own syntax, messages and whole threads as text, labels with counts, attachment downloads |
 | [epson](epson/SKILL.md) | Ink levels of an Epson Expression XP-series network printer |
 | [ecovacs](ecovacs/SKILL.md) | Ecovacs DEEBOT robot vacuum: status, consumables, cleaning history, rooms; starts, pauses, stops and docks it |
 | [mova](mova/SKILL.md) | MOVA robot vacuum (MOVAhome app): status with the station's water tanks, consumables, cleaning history, rooms; starts, pauses, stops and docks it |
@@ -54,8 +55,8 @@ Updating with `npx skills` replaces the folder, `.env` included.
 ## Disclaimer
 
 Unofficial tools, not affiliated with or endorsed by Magister, OVpay, HTM, Budget Thuis, Dunea, Vodafone, ICS, ABN AMRO,
-Albert Heijn, Brex, CentreSuite, PNC, Epson, Ecovacs, MOVA, VeSync or Levoit. Most use the same undocumented APIs as the services' own
-websites and apps, which can change without notice; brex uses Brex's public API.
+Albert Heijn, Brex, CentreSuite, PNC, Google, Epson, Ecovacs, MOVA, VeSync or Levoit. Most use the same undocumented APIs
+as the services' own websites and apps, which can change without notice; brex and gmail use Brex's and Google's public APIs.
 
 ## License
 
