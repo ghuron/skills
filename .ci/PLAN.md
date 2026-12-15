@@ -85,8 +85,8 @@ token dead logs in again with the emailed code, which ends the other's session. 
 the same next time it runs. That costs about one email per switch and needs no lock and no shared
 state. So:
 
-- Remove `OVPAY_REFRESH_TOKEN` from Infisical, and the test "persist rotated offline token back to the
-  vault" from `.ci/ovpay/ovpay.test.mjs`.
+- ~~Remove `OVPAY_REFRESH_TOKEN` from Infisical, and the test "persist rotated offline token back to the
+  vault" from `.ci/ovpay/ovpay.test.mjs`.~~ Done.
 - Never run two OVpay logins at once on one machine. The weekly job takes a `flock`.
 
 ### Mail helper
@@ -193,14 +193,13 @@ Run the whole job as a dedicated user on the box that has only this repo and the
 1. Google Cloud Console: create a project, enable the Gmail API, configure the OAuth consent
    screen (External) and **publish it**, then create a Desktop OAuth client. Put its ID and secret in
    Infisical at `/gmail`.
-2. Infisical cleanup: delete `BUDGETTHUIS_PASSWORD` (unused since the email-link login). Delete
-   `OVPAY_REFRESH_TOKEN` once step 4 below is done. Add `/epson` with `EPSON_HOST` for the box.
+2. Infisical cleanup: delete `BUDGETTHUIS_PASSWORD` (unused since the email-link login). Add `/epson` with `EPSON_HOST` for the box.
 
 **Build, testable on any machine:**
 
 3. `.ci/gmail-auth.mjs` and `.ci/mail.mjs`; `pull-secrets.sh` writes `/gmail` to `.ci/.env`.
    Done when `mail.mjs budgetthuis-link` returns a link after `budgetthuis.mjs login`.
-4. `.ci/ovpay/relogin.mjs`; drop the vault write-back test. Done when ovpay works again on the
+4. `.ci/ovpay/relogin.mjs`. Done when ovpay works again on the
    day-to-day machine and the code email's sender is recorded in `mail.mjs`.
 5. `.ci/budgetthuis/renew.mjs`. Done when a forced renewal updates Infisical and the tests pass
    with the new session.
