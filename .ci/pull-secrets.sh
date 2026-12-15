@@ -1,55 +1,43 @@
 #!/usr/bin/env bash
 # Pull all secrets from Infisical and configure the local environment.
-# Safe to re-run at any time to refresh credentials.
+# Safe to re-run at any time to refresh credentials: it keeps what Infisical doesn't hold (see write_env).
 set -euo pipefail
 
-INFISICAL_PROJECT_ID="d56a074c-446e-466b-a6ba-91284fe0a42b"
-INFISICAL_DOMAIN="https://eu.infisical.com/api"
-INFISICAL_ENV="dev"
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(dirname "$CI")"
+source "$CI/infisical.sh"
+umask 077
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
 
-# With a machine identity's INFISICAL_UNIVERSAL_AUTH_CLIENT_ID and _CLIENT_SECRET set (cron env), log
-# in without a browser; INFISICAL_TOKEN is then used by every later infisical call. Without
-# them the CLI uses the session from an interactive `infisical login`.
-if [ -z "${INFISICAL_TOKEN:-}" ] && [ -n "${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}" ]; then
-  INFISICAL_TOKEN=$(infisical login --method=universal-auth --domain="$INFISICAL_DOMAIN" --silent --plain)
-  export INFISICAL_TOKEN
-fi
-
-infisical_path() {
-  infisical export \
-    --projectId="$INFISICAL_PROJECT_ID" \
-    --domain="$INFISICAL_DOMAIN" \
-    --env="$INFISICAL_ENV" \
-    --path="$1" \
-    --format=dotenv
-}
-
-get_secret() {
-  infisical secrets get "$1" \
-    --projectId="$INFISICAL_PROJECT_ID" \
-    --domain="$INFISICAL_DOMAIN" \
-    --env="$INFISICAL_ENV" \
-    --path="$2" \
-    --plain \
-    --silent
-}
-
-# Writes an Infisical path's secrets to <skill>/<file>. A missing or empty path is skipped, so one
-# skill without secrets neither stops the run nor leaves an empty .env that makes its tests fail.
+# Writes an Infisical path's secrets into <skill>/<file>. Infisical's keys replace the file's, and the
+# file's other lines stay: sessions a skill saved for itself that are too short-lived or rotate too
+# often for Infisical, and settings for this machine (a browser, a state folder). So a session renewed
+# here survives a pull only if it isn't in Infisical; after a `login` that renews one that is, copy it
+# up with push-secrets.sh. A missing or empty path is skipped, so one skill without secrets neither
+# stops the run nor leaves an empty .env that makes its tests fail.
 write_env() {
-  local secrets
-  if secrets=$(infisical_path "$1") && [ -n "$secrets" ]; then
-    printf '%s\n' "$secrets" > "$REPO/$2"
-    echo "==> Wrote $2"
-  else
+  local file="$REPO/$2" secrets kept
+  if ! secrets=$(inf export --path="$1" --format=dotenv) || [ -z "$secrets" ]; then
     echo "==> Skipped $2: nothing at $1 in Infisical"
+    return
   fi
+  printf '%s\n' "$secrets" >"$TMP/new"
+  [ -f "$file" ] || : >"$file"
+  # The file minus the keys Infisical has, then Infisical's lines: how the skills save a session, too.
+  awk 'NR == FNR { if (match($0, /^[A-Za-z_][A-Za-z0-9_]*=/)) set[substr($0, 1, RLENGTH - 1)]; next }
+       !(match($0, /^[A-Za-z_][A-Za-z0-9_]*=/) && substr($0, 1, RLENGTH - 1) in set)' "$TMP/new" "$file" >"$TMP/kept"
+  cat "$TMP/kept" "$TMP/new" >"$file"
+  chmod 600 "$file"
+  kept=$(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$TMP/kept" | paste -sd' ')
+  echo "==> Wrote $2${kept:+ (kept $kept)}"
 }
 
 # ---------------------------------------------------------------------------
 # Credentials, as .env files in the skill folders (read by the skills and their tests)
 # ---------------------------------------------------------------------------
+# Not here: ah (AH_SESSION's refresh token changes on every renewal, so each machine signs in on its
+# own, like OVpay's token in ~/.ovpay) and abn-amro (no credentials).
 write_env /htm             htm/.env
 write_env /magister_parent magister/.env
 write_env /magister_child  magister/.child.env   # tests only
@@ -62,14 +50,16 @@ write_env /budgetthuis     budgetthuis/.env
 write_env /dunea           dunea/.env
 write_env /vodafone        vodafone/.env
 write_env /brex            brex/.env
+write_env /centresuite     centresuite/.env   # the login; sessions last 15 minutes
+write_env /icscards        icscards/.env      # the login; sessions last a few minutes
 
 # ---------------------------------------------------------------------------
 # System secrets
 # ---------------------------------------------------------------------------
 echo "==> Loading system secrets"
-GITHUB_TOKEN=$(get_secret GITHUB_TOKEN /)
-GIT_USER_NAME=$(get_secret GIT_USER_NAME /)
-GIT_USER_EMAIL=$(get_secret GIT_USER_EMAIL /)
+GITHUB_TOKEN=$(inf secrets get GITHUB_TOKEN --path=/ --plain)
+GIT_USER_NAME=$(inf secrets get GIT_USER_NAME --path=/ --plain)
+GIT_USER_EMAIL=$(inf secrets get GIT_USER_EMAIL --path=/ --plain)
 
 echo "==> Configuring git"
 git config --global user.name  "$GIT_USER_NAME"

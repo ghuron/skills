@@ -71,8 +71,8 @@ spec. The integration tests run on the box.
 |---|---|---|
 | htm | password | Tests add a product to the cart and remove it. `.ci/htm/refresh.mjs` refreshes the bundled region catalogue |
 | magister | password (parent and child accounts) | Sick report runs as a dry run (`.ci/magister/dry-run.mjs`) |
-| epson | none | Needs `EPSON_HOST`; there's no `/epson` folder in Infisical yet |
-| ecovacs | emailed code once, then a session | `login` / `login <code>` save `ECOVACS_SESSION`; tests only read, never move the robot; no `/ecovacs` folder in Infisical yet |
+| epson | none | Needs `EPSON_HOST` (Infisical `/epson`) |
+| ecovacs | emailed code once, then a session | `login` / `login <code>` save `ECOVACS_SESSION`; tests only read, never move the robot |
 | ah | browser sign-in once (captcha), then a session | `login` / `login <code>` save `AH_SESSION`; its refresh token changes on every renewal (about weekly), so like OVpay each machine signs in on its own and it doesn't go in Infisical. The `csv` test needs invoice PDFs in `.ci/ah/.fixtures/` (gitignored); `parse_invoice.py` needs `python3` with `pypdf` |
 | abn-amro | none | Offline |
 
@@ -185,7 +185,15 @@ Run the whole job as a dedicated user on the box that has only this repo and the
 | Gmail OAuth client and refresh token | Infisical `/gmail` | until revoked (app must be "In production") | none |
 | Budget Thuis session | Infisical `/budgetthuis` | 90 days | `renew.mjs`, automatic |
 | OVpay offline token | `~/.ovpay/tokens.json` on each machine | rotates every use; ~30 days idle | `relogin.mjs`, automatic |
-| HTM, Magister passwords | Infisical | until changed | none |
+| Logins, API tokens and `EPSON_HOST` of every skill but ah and abn-amro | Infisical, a folder per skill | until changed | none |
+| AH session | `ah/.env` on each machine | refresh token changes about weekly | the skill, while used; a new machine signs in once |
+| CentreSuite and ICS sessions | the skill's `.env` on each machine | minutes | `login` right before use |
+
+`pull-secrets.sh` writes each Infisical folder into its skill's `.env` (the list is in the script),
+replacing those keys and keeping the file's other lines, so the sessions above that stay on one
+machine survive it. After a `login` that renews a session Infisical does hold (Ecovacs, Budget
+Thuis), copy it up with `.ci/push-secrets.sh <folder> <skill>/.env`, or the next pull puts the old
+one back. `push-secrets.sh <folder> <file> KEY...` also adds keys, and creates the folder.
 
 ## Steps
 
@@ -193,7 +201,7 @@ Run the whole job as a dedicated user on the box that has only this repo and the
 1. Google Cloud Console: create a project, enable the Gmail API, configure the OAuth consent
    screen (External) and **publish it**, then create a Desktop OAuth client. Put its ID and secret in
    Infisical at `/gmail`.
-2. Infisical cleanup: delete `BUDGETTHUIS_PASSWORD` (unused since the email-link login). Add `/epson` with `EPSON_HOST` for the box.
+2. Infisical cleanup: delete `BUDGETTHUIS_PASSWORD` (unused since the email-link login).
 
 **Build, testable on any machine:**
 
@@ -221,6 +229,9 @@ Run the whole job as a dedicated user on the box that has only this repo and the
 ## Gotchas met so far
 
 - `infisical secrets delete` deletes a *personal* secret unless given `--type=shared`.
+- `infisical secrets set NAME=@file` stored the literal `@file` text (CLI 0.44.6), and in a
+  `--file` an unquoted `#` or `//` starts a comment. `push-secrets.sh` writes single-quoted lines
+  to a `--file` and reads the values back.
 - The Infisical CLI reads `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `_SECRET` itself. For the EU
   instance pass `--domain=https://eu.infisical.com/api`.
 - `.gitignore` starts with `.*`: any new dotfolder that should be committed needs a `!` line.
