@@ -251,8 +251,14 @@ export async function login({
   rmSync(CODE_FILE, { force: true });
   writeFileSync(PID_FILE, String(process.pid), { mode: 0o600 });
 
+  // AmEx's bot check refuses the login request (Log In seems to do nothing: the POST to
+  // global.americanexpress.com/myca/logon fails as a CORS error) from a browser that says it is automated
+  // (the DevTools pipe sets navigator.webdriver) and has no WebGL (no GPU, e.g. a Chromebook's Linux
+  // container, where Chrome no longer falls back to software WebGL by itself). With a GPU neither switch
+  // changes anything.
   const browser = new Browser(executable, [
     `--user-data-dir=${PROFILE}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble',
+    '--disable-blink-features=AutomationControlled', '--enable-unsafe-swiftshader',
     '--window-size=1200,900', 'about:blank',
   ]);
   const stop = () => { browser.proc.kill(); rmSync(PID_FILE, { force: true }); process.exit(130); };
